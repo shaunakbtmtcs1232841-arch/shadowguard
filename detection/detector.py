@@ -1,5 +1,6 @@
 """Watch DNS and TLS traffic for requests to configured AI domains."""
 
+import argparse
 import sys
 import time
 from datetime import datetime
@@ -10,7 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from config import AI_DOMAINS_FILE, INTERFACE  # noqa: E402
+from config import AI_DOMAINS_FILE, CAPTURE_INTERFACES  # noqa: E402
 from db import log_event  # noqa: E402
 from scapy.all import DNS, DNSQR, IP, IPv6, TCP, UDP, sniff  # noqa: E402
 from scapy.layers.tls.all import TLSClientHello, TLS_Ext_ServerName  # noqa: E402
@@ -67,24 +68,35 @@ def extract_sni(packet):
     return None
 
 
-def handle_packet(packet, known_domains):
+def handle_packet(packet, known_domains, debug=False):
     """Inspect one packet, alert on a matching name, and store the event."""
     source = None
     queried_name = None
 
-    # DNS questions are in UDP packets sent to port 53; skip DNS answers.
-    if UDP in packet and packet[UDP].dport == 53 and DNS in packet:
+    # DNS queries use UDP port 53; responses are excluded by checking qr == 0.
+    if UDP in packet and (packet[UDP].sport == 53 or packet[UDP].dport == 53) and DNS in packet:
         dns = packet[DNS]
-        if dns.qr == 0 and dns.qdcount and isinstance(dns.qd, DNSQR):
-            raw_name = dns.qd.qname
-            queried_name = raw_name.decode("utf-8", errors="ignore").rstrip(".")
+        question = packet.getlayer(DNSQR)
+        if dns.qr == 0 and question is not None:
+            raw_name = question.qname
+            # DNS names are bytes on the wire; normalize to lowercase text.
+            if isinstance(raw_name, bytes):
+                queried_name = raw_name.decode("utf-8", errors="ignore")
+            else:
+                queried_name = str(raw_name)
+            queried_name = queried_name.rstrip(".").lower()
             source = "DNS"
+            if debug:
+                print(f"[DEBUG] DNS name seen: {queried_name}", flush=True)
 
     # TLS Client Hello packets sent to HTTPS port 443 can expose their SNI name.
     elif TCP in packet and packet[TCP].dport == 443:
         queried_name = extract_sni(packet)
         if queried_name:
+            queried_name = queried_name.lower()
             source = "SNI"
+            if debug:
+                print(f"[DEBUG] SNI name seen: {queried_name}", flush=True)
 
     if not queried_name:
         return
@@ -109,14 +121,27 @@ def handle_packet(packet, known_domains):
 
 def main():
     """Load the watch list and begin sniffing on the configured interface."""
-    known_domains = load_ai_domains()
-    print(f"Monitoring {INTERFACE} for {len(known_domains)} configured AI domains...", flush=True)
+    parser = argparse.ArgumentParser(description="Detect watched DNS and TLS SNI names.")
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="print every DNS question name and TLS SNI name that is seen",
+    )
+    args = parser.parse_args()
 
-    # A capture filter limits work to DNS questions and outbound HTTPS traffic.
+    known_domains = load_ai_domains()
+    print(
+        f"Monitoring {', '.join(CAPTURE_INTERFACES)} for "
+        f"{len(known_domains)} configured AI domains...",
+        flush=True,
+    )
+
+    # Listen on LAN and NAT so client traffic and gateway lookups are both seen.
+    # The filter includes UDP DNS (both directions) and TCP HTTPS (both directions).
     sniff(
-        iface=INTERFACE,
-        filter="udp dst port 53 or tcp dst port 443",
-        prn=lambda packet: handle_packet(packet, known_domains),
+        iface=CAPTURE_INTERFACES,
+        filter="udp port 53 or tcp port 443",
+        prn=lambda packet: handle_packet(packet, known_domains, debug=args.debug),
         store=False,
     )
 

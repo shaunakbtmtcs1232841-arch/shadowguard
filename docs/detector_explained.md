@@ -18,6 +18,9 @@ SQLite.
 - `INTERFACE = "eth1"` tells the detector which network interface to listen on.
   The Kali gateway must have an interface with this name, or this setting must
   be changed to the correct interface.
+- `CAPTURE_INTERFACES = [INTERFACE, "eth0"]` tells Scapy to watch both the
+  client-facing LAN and gateway NAT interface. The gateway's own DNS lookups
+  usually leave through `eth0`; client traffic arrives through `eth1`.
 - `AI_DOMAINS_FILE = BASE_DIR / "data" / "ai_domains.txt"` builds the full path
   to the list of domains the detector should watch.
 - `APPROVED_DOMAINS_FILE = BASE_DIR / "data" / "approved_domains.txt"` builds
@@ -78,6 +81,7 @@ you launch Python.
 ### Imports and setup
 
 - The first line is a docstring describing the detector's job.
+- `import argparse` loads Python's command-line option helper for `--debug`.
 - `import sys` gives access to Python's module search path.
 - `import time` provides a clock used by the repeat-alert timer.
 - `from datetime import datetime` provides formatting for the printed alert
@@ -90,8 +94,8 @@ you launch Python.
 - `sys.path.insert(0, str(REPO_ROOT))` adds it at the front if needed. This
   lets the script import `config.py` and `db.py` even when launched from a
   different current directory.
-- `from config import AI_DOMAINS_FILE, INTERFACE` imports the watch-list path
-  and network interface setting. `# noqa: E402` tells a style checker that the
+- `from config import AI_DOMAINS_FILE, CAPTURE_INTERFACES` imports the watch-list
+  path and capture interface list. `# noqa: E402` tells a style checker that the
   import is intentionally below the path setup.
 - `from db import log_event` imports the function that stores alerts.
 - `from scapy.all import ...` imports Scapy's packet types for DNS, IP, UDP,
@@ -171,25 +175,30 @@ you launch Python.
 - This callback inspects one packet. Scapy calls it for every captured packet.
 - `source = None` and `queried_name = None` start with no identified source or
   domain name.
-- `if UDP in packet and packet[UDP].dport == 53 and DNS in packet:` checks for
-  a UDP packet addressed to DNS port 53 that Scapy also decoded as DNS.
+- `if UDP in packet and (packet[UDP].sport == 53 or packet[UDP].dport == 53) and DNS in packet:`
+  checks for a UDP packet using DNS port 53 in either direction that Scapy also
+  decoded as DNS.
 - `dns = packet[DNS]` gets the DNS data.
-- `dns.qr == 0` means this is a DNS query. DNS responses have a different value
-  and are skipped.
-- `dns.qdcount` checks that there is at least one question.
-- `isinstance(dns.qd, DNSQR)` checks that the question has the expected DNS
-  question type.
-- `raw_name = dns.qd.qname` reads the question's requested name.
-- `.decode(...).rstrip(".")` turns the wire bytes into text and removes the
-  trailing dot often used in DNS names.
+- `question = packet.getlayer(DNSQR)` asks Scapy directly for the DNS question
+  layer, rather than depending on the shape of the `qd` field.
+- `dns.qr == 0` means this is a DNS query. Responses have `qr == 1` and are
+  skipped. A missing question is skipped too.
+- `raw_name = question.qname` reads the question's requested name.
+- The `isinstance(raw_name, bytes)` check decodes packet bytes as UTF-8 text;
+  the other branch safely converts a value that Scapy already made text.
+- `.rstrip(".").lower()` removes the trailing DNS dot and lowercases the name
+  before matching. `ChatGPT.COM.` becomes `chatgpt.com`.
 - `source = "DNS"` marks this name as having come from a DNS query.
+- With `--debug`, the following print shows every DNS query name found, even
+  when it is not in the configured watch list.
 - `elif TCP in packet and packet[TCP].dport == 443:` handles TCP packets
   addressed to port 443 (the usual HTTPS port) when the DNS condition did not
   apply.
 - `queried_name = extract_sni(packet)` asks the helper to look for SNI in a TLS
   Client Hello.
-- `if queried_name: source = "SNI"` records SNI as the source only if a name
-  was found.
+- A found SNI name is lowercased before matching and marked with source `SNI`.
+- With `--debug`, the following print shows every SNI name found, including
+  names outside the watch list.
 - `if not queried_name: return` ignores packets that did not contain a usable
   name.
 - `domain = matching_domain(queried_name, known_domains)` compares the name to
@@ -205,7 +214,8 @@ you launch Python.
   `None` when this pair has not alerted before.
 - `if previous_alert is not None and now - previous_alert < 10: return` ignores
   the event if fewer than 10 seconds have passed since the last alert for this
-  same client and matched domain.
+  same client and matched domain. On the first query `previous_alert` is
+  `None`, so the first alert is not suppressed.
 - `_last_alert[alert_key] = now` remembers the time for this alert. A later
   request after the cooldown can alert again.
 - `datetime.now().astimezone()` gets the current local time and timezone.
@@ -220,16 +230,19 @@ you launch Python.
 ### `main()` and starting the program
 
 - `def main():` defines the detector's startup function.
+- `argparse.ArgumentParser(...)` and `parser.add_argument("--debug", ...)`
+  define the optional debug flag. `parse_args()` reads the option supplied by
+  the operator.
 - `known_domains = load_ai_domains()` reads the watch list once at startup.
 - The `print(...)` line tells the operator which interface is being monitored
   and how many domain entries were loaded.
 - `sniff(...)` starts Scapy packet capture and keeps listening until stopped.
-- `iface=INTERFACE` selects the configured network interface (`eth1`).
-- `filter="udp dst port 53 or tcp dst port 443"` asks the packet-capture
-  backend to pass along UDP packets going to port 53 or TCP packets going to
-  port 443. This reduces unrelated traffic sent to Python.
-- `prn=lambda packet: handle_packet(packet, known_domains)` tells Scapy to call
-  `handle_packet` for each captured packet, passing the same loaded domain set.
+- `iface=CAPTURE_INTERFACES` listens on both LAN `eth1` and NAT `eth0`. This
+  lets the gateway's own DNS requests be seen as well as client requests.
+- `filter="udp port 53 or tcp port 443"` captures UDP DNS and TCP HTTPS on
+  either side of each connection; UDP port 53 is explicitly included.
+- `prn=lambda ...` tells Scapy to call `handle_packet` for each packet, passing
+  the loaded domain set and whether debug output was requested.
 - `store=False` tells Scapy not to keep every packet in memory; the callback
   handles packets as they arrive.
 - `if __name__ == "__main__":` checks whether this file was run as a program,
@@ -239,7 +252,7 @@ you launch Python.
 ## How the packet capture works
 
 Scapy's `sniff()` asks the operating system's packet-capture support to listen
-on `eth1`. The capture filter narrows traffic to DNS queries and HTTPS TCP
+on `eth1` and `eth0`. The capture filter narrows traffic to DNS queries and HTTPS TCP
 traffic. Each matching packet is decoded into layers (such as IP, UDP, DNS, or
 TLS), then passed to the callback in `prn`. Packet capture needs suitable
 permissions, which is why the README runs the program with `sudo` on the Kali
@@ -256,6 +269,8 @@ its `servername` bytes, and decodes them into text. The resulting name goes
 through the same domain matching used for DNS. SNI may not be available in
 every connection, for example when the client uses encrypted Client Hello
 (ECH), or when Scapy cannot decode the Client Hello from the captured packet.
+With `--debug`, each decoded SNI name is printed before checking the watch
+list.
 
 ## How subdomain matching works
 
@@ -280,3 +295,31 @@ The detector remembers the last alert time for each `(client IP, matched
 domain)` pair. If the same pair appears again before 10 seconds have passed, it
 returns without printing or saving another event. A different client or domain
 has its own timer, and the same pair can alert again after 10 seconds.
+
+## DNS troubleshooting and the fix
+
+The gateway test initially listened only on `eth1`. In this lab, `eth1` faces
+the Ubuntu client, while the Kali gateway's own internet-bound DNS requests
+normally leave through NAT interface `eth0`. Therefore a command such as
+`nslookup chatgpt.com` run on Kali could send its packet on an interface the
+detector was not watching. The detector now listens on both interfaces using
+`CAPTURE_INTERFACES` in `config.py`.
+
+The capture filter is `udp port 53 or tcp port 443`, so it includes UDP DNS
+traffic (in either direction) as well as TCP HTTPS traffic. For DNS, the code
+gets the question layer with `packet.getlayer(DNSQR)`, accepts only queries
+where `dns.qr == 0`, and decodes the question name. It removes the trailing dot
+and lowercases the result before domain matching. For example,
+`ChatGPT.COM.` becomes `chatgpt.com`, which can match the entry in
+`data/ai_domains.txt`.
+
+The duplicate-alert check does not suppress the first event: there is no prior
+timestamp for a new `(client IP, domain)` key, so `previous_alert` is `None` and
+the cooldown condition is false. Later repeats for that same pair within ten
+seconds are skipped.
+
+Start with `sudo python3 detection/detector.py --debug` to troubleshoot. Debug
+mode prints each DNS query name and SNI name that the capture sees, before
+checking whether the name appears in the configured AI domain list. If the
+debug line does not appear, the packet was not captured; if it appears without
+an alert, check the watch list and domain match.
