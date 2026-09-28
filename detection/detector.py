@@ -116,7 +116,14 @@ def handle_packet(packet, known_domains, debug=False):
     # Show a readable local time to the gateway operator.
     alert_time = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
     print(f"[ALERT] {alert_time} | client={client_ip} | domain={domain} | source={source}", flush=True)
-    log_event(client_ip, domain, source, module="detection", timestamp=alert_time)
+    log_event(
+        client_ip,
+        domain,
+        module="detection",
+        action="detected",
+        details=f"source={source}",
+        timestamp=alert_time,
+    )
 
 
 def main():
@@ -127,19 +134,24 @@ def main():
         action="store_true",
         help="print every DNS question name and TLS SNI name that is seen",
     )
+    parser.add_argument(
+        "--interface",
+        default=CAPTURE_INTERFACES[0],
+        help=f"network interface to capture on (default: {CAPTURE_INTERFACES[0]})",
+    )
     args = parser.parse_args()
 
     known_domains = load_ai_domains()
     print(
-        f"Monitoring {', '.join(CAPTURE_INTERFACES)} for "
+        f"Monitoring {args.interface} for "
         f"{len(known_domains)} configured AI domains...",
         flush=True,
     )
 
-    # Listen on LAN and NAT so client traffic and gateway lookups are both seen.
-    # The filter includes UDP DNS (both directions) and TCP HTTPS (both directions).
+    # Capture on one interface to retain the real LAN client IP and avoid seeing
+    # the same forwarded request again on the NAT interface.
     sniff(
-        iface=CAPTURE_INTERFACES,
+        iface=args.interface,
         filter="udp port 53 or tcp port 443",
         prn=lambda packet: handle_packet(packet, known_domains, debug=args.debug),
         store=False,

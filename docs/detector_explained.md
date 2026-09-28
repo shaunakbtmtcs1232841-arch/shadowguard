@@ -18,9 +18,9 @@ SQLite.
 - `INTERFACE = "eth1"` tells the detector which network interface to listen on.
   The Kali gateway must have an interface with this name, or this setting must
   be changed to the correct interface.
-- `CAPTURE_INTERFACES = [INTERFACE, "eth0"]` tells Scapy to watch both the
-  client-facing LAN and gateway NAT interface. The gateway's own DNS lookups
-  usually leave through `eth0`; client traffic arrives through `eth1`.
+- `CAPTURE_INTERFACES = [INTERFACE]` keeps the normal capture on the LAN
+  interface only. This preserves the real client IP before NAT and avoids
+  duplicate observations of forwarded requests on `eth0`.
 - `AI_DOMAINS_FILE = BASE_DIR / "data" / "ai_domains.txt"` builds the full path
   to the list of domains the detector should watch.
 - `APPROVED_DOMAINS_FILE = BASE_DIR / "data" / "approved_domains.txt"` builds
@@ -59,21 +59,29 @@ you launch Python.
 - `client_ip TEXT NOT NULL` stores the IP address of the device that made the
   request.
 - `domain TEXT NOT NULL` stores the matched configured domain.
-- `source TEXT NOT NULL` records whether the name came from `DNS` or `SNI`.
 - `module TEXT NOT NULL` records which Shadowguard component created the event.
-- `def log_event(client_ip, domain, source, module, timestamp=None):` defines
-  the function other modules call to save an event. The timestamp is optional.
+- `action TEXT NOT NULL` records what happened, such as `detected`.
+- `details TEXT NOT NULL` holds extra information, such as `source=DNS` or
+  `source=SNI`.
+- `expected_columns` lists the exact shared column order from `AGENTS.md`.
+- If an older events table exists, `initialize_db()` renames it, creates the
+  current schema, copies the old event values into the new columns, and drops
+  the temporary old table. This upgrades the earlier `source` schema while
+  retaining saved event rows.
+- `def log_event(client_ip, domain, module, action, details, timestamp=None):`
+  defines the function other modules call to save an event. The timestamp is
+  optional.
 - `initialize_db()` makes sure the table exists before trying to insert a row.
 - `event_time = timestamp or ...` uses the supplied timestamp when present. If
   it is missing, `datetime.now(timezone.utc)` gets the current UTC time, and
   `isoformat(timespec="seconds")` formats it as readable text to the nearest
   second.
 - The next `with sqlite3.connect(DB_PATH)` opens the database for the write.
-- The `INSERT INTO events (...) VALUES (?, ?, ?, ?, ?)` statement adds one row.
+- The `INSERT INTO events (...) VALUES (?, ?, ?, ?, ?, ?)` statement adds one row.
   The question marks are placeholders for data, not text to be pasted into the
   SQL command.
-- `(event_time, client_ip, domain, source, module)` supplies those five values
-  in the same order. Parameterized values help keep data separate from SQL
+- `(event_time, client_ip, domain, module, action, details)` supplies the six
+  values in the same order. Parameterized values help keep data separate from SQL
   commands.
 
 ## `detection/detector.py`
@@ -223,9 +231,9 @@ you launch Python.
 - The `print(...)` line displays an alert with time, client IP, matched domain,
   and whether the name came from DNS or SNI. `flush=True` makes it appear
   promptly instead of waiting in an output buffer.
-- `log_event(..., module="detection", timestamp=alert_time)` saves those
-  details into SQLite and labels the event as coming from the detection
-  module.
+- `log_event(..., module="detection", action="detected", details=f"source={source}")`
+  saves the event with the shared schema. Its details say whether the match
+  came from DNS or SNI.
 
 ### `main()` and starting the program
 
@@ -233,12 +241,16 @@ you launch Python.
 - `argparse.ArgumentParser(...)` and `parser.add_argument("--debug", ...)`
   define the optional debug flag. `parse_args()` reads the option supplied by
   the operator.
+- `parser.add_argument("--interface", ...)` adds an interface override. By
+  default it uses the first (and only) entry in `CAPTURE_INTERFACES`, which is
+  `eth1`; passing `--interface eth0` selects the NAT interface for gateway
+  self-tests.
 - `known_domains = load_ai_domains()` reads the watch list once at startup.
 - The `print(...)` line tells the operator which interface is being monitored
   and how many domain entries were loaded.
 - `sniff(...)` starts Scapy packet capture and keeps listening until stopped.
-- `iface=CAPTURE_INTERFACES` listens on both LAN `eth1` and NAT `eth0`. This
-  lets the gateway's own DNS requests be seen as well as client requests.
+- `iface=args.interface` listens on the selected interface. The default `eth1`
+  sees client packets before NAT, keeping their real client IP in the alert.
 - `filter="udp port 53 or tcp port 443"` captures UDP DNS and TCP HTTPS on
   either side of each connection; UDP port 53 is explicitly included.
 - `prn=lambda ...` tells Scapy to call `handle_packet` for each packet, passing
@@ -252,8 +264,8 @@ you launch Python.
 ## How the packet capture works
 
 Scapy's `sniff()` asks the operating system's packet-capture support to listen
-on `eth1` and `eth0`. The capture filter narrows traffic to DNS queries and HTTPS TCP
-traffic. Each matching packet is decoded into layers (such as IP, UDP, DNS, or
+on the selected interface, `eth1` by default. The capture filter narrows
+traffic to DNS queries and HTTPS TCP traffic. Each matching packet is decoded into layers (such as IP, UDP, DNS, or
 TLS), then passed to the callback in `prn`. Packet capture needs suitable
 permissions, which is why the README runs the program with `sudo` on the Kali
 gateway. The gateway can only see traffic that actually crosses the interface
@@ -298,12 +310,12 @@ has its own timer, and the same pair can alert again after 10 seconds.
 
 ## DNS troubleshooting and the fix
 
-The gateway test initially listened only on `eth1`. In this lab, `eth1` faces
-the Ubuntu client, while the Kali gateway's own internet-bound DNS requests
-normally leave through NAT interface `eth0`. Therefore a command such as
-`nslookup chatgpt.com` run on Kali could send its packet on an interface the
-detector was not watching. The detector now listens on both interfaces using
-`CAPTURE_INTERFACES` in `config.py`.
+The normal capture listens only on `eth1`, the LAN side of the gateway. This
+shows the real client IP before traffic is translated by NAT and avoids seeing
+the same forwarded request twice. A DNS lookup run directly on Kali normally
+leaves through `eth0`, so use `sudo python3 detection/detector.py --interface
+eth0` when testing a lookup generated by the gateway itself. The command-line
+override does not change the default used for client monitoring.
 
 The capture filter is `udp port 53 or tcp port 443`, so it includes UDP DNS
 traffic (in either direction) as well as TCP HTTPS traffic. For DNS, the code
@@ -318,8 +330,15 @@ timestamp for a new `(client IP, domain)` key, so `previous_alert` is `None` and
 the cooldown condition is false. Later repeats for that same pair within ten
 seconds are skipped.
 
-Start with `sudo python3 detection/detector.py --debug` to troubleshoot. Debug
+Start with `sudo python3 detection/detector.py --debug` to troubleshoot client
+traffic, or `sudo python3 detection/detector.py --interface eth0 --debug` to
+troubleshoot the gateway's own traffic. Debug
 mode prints each DNS query name and SNI name that the capture sees, before
 checking whether the name appears in the configured AI domain list. If the
 debug line does not appear, the packet was not captured; if it appears without
 an alert, check the watch list and domain match.
+
+Detection rows follow the shared schema exactly: `id`, `timestamp`,
+`client_ip`, `domain`, `module`, `action`, and `details`. For an alert,
+`module` is `detection`, `action` is `detected`, and `details` contains either
+`source=DNS` or `source=SNI`.
