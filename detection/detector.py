@@ -11,7 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from config import AI_DOMAINS_FILE, CAPTURE_INTERFACES  # noqa: E402
+from config import AI_DOMAINS_FILE, APPROVED_DOMAINS_FILE, CAPTURE_INTERFACES  # noqa: E402
 from db import log_event  # noqa: E402
 from scapy.all import DNS, DNSQR, IP, IPv6, TCP, UDP, sniff  # noqa: E402
 from scapy.layers.tls.all import TLSClientHello, TLS_Ext_ServerName  # noqa: E402
@@ -27,6 +27,17 @@ def load_ai_domains():
     with AI_DOMAINS_FILE.open("r", encoding="utf-8") as domain_file:
         for line in domain_file:
             # A # starts a comment, so domain lists can explain their entries.
+            name = line.split("#", 1)[0].strip().lower().strip(".")
+            if name:
+                domains.add(name)
+    return domains
+
+
+def load_approved_domains():
+    """Load the approved domain list using the same format as the watch list."""
+    domains = set()
+    with APPROVED_DOMAINS_FILE.open("r", encoding="utf-8") as domain_file:
+        for line in domain_file:
             name = line.split("#", 1)[0].strip().lower().strip(".")
             if name:
                 domains.add(name)
@@ -68,7 +79,7 @@ def extract_sni(packet):
     return None
 
 
-def handle_packet(packet, known_domains, debug=False):
+def handle_packet(packet, known_domains, approved_domains=None, debug=False):
     """Inspect one packet, alert on a matching name, and store the event."""
     source = None
     queried_name = None
@@ -105,6 +116,9 @@ def handle_packet(packet, known_domains, debug=False):
     if not domain:
         return
 
+    # A configured approved base domain includes all of its subdomains.
+    action = "allowed" if matching_domain(domain, approved_domains or set()) else "blocked"
+
     client_ip = get_client_ip(packet)
     now = time.time()
     alert_key = (client_ip, domain)
@@ -120,7 +134,7 @@ def handle_packet(packet, known_domains, debug=False):
         client_ip,
         domain,
         module="detection",
-        action="detected",
+        action=action,
         details=f"source={source}",
         timestamp=alert_time,
     )
@@ -142,6 +156,7 @@ def main():
     args = parser.parse_args()
 
     known_domains = load_ai_domains()
+    approved_domains = load_approved_domains()
     print(
         f"Monitoring {args.interface} for "
         f"{len(known_domains)} configured AI domains...",
@@ -153,7 +168,9 @@ def main():
     sniff(
         iface=args.interface,
         filter="udp port 53 or tcp port 443",
-        prn=lambda packet: handle_packet(packet, known_domains, debug=args.debug),
+        prn=lambda packet: handle_packet(
+            packet, known_domains, approved_domains, debug=args.debug
+        ),
         store=False,
     )
 
