@@ -31,8 +31,12 @@ def generate_blocklist():
     approved_domains = load_domains(APPROVED_DOMAINS_FILE)
     blocked_domains = sorted(ai_domains - approved_domains)
 
-    # dnsmasq applies an address rule to the domain and all its subdomains.
-    rules = [f"address=/{domain}/0.0.0.0" for domain in blocked_domains]
+    # dnsmasq applies each address rule to the domain and its subdomains.
+    # Return sink addresses for both record families.
+    rules = []
+    for domain in blocked_domains:
+        rules.append(f"address=/{domain}/0.0.0.0")
+        rules.append(f"address=/{domain}/::")
     OUTPUT_FILE.write_text("\n".join(rules) + ("\n" if rules else ""), encoding="utf-8")
     print(f"Wrote {len(rules)} blocking rules to {OUTPUT_FILE}")
 

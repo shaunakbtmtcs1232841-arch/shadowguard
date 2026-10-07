@@ -36,7 +36,8 @@ can be combined: `sudo python3 detection/detector.py --interface eth0 --debug`.
 The blocklist generator reads `data/ai_domains.txt` and
 `data/approved_domains.txt`, then writes dnsmasq rules to
 `blocking/shadowguard-blocklist.conf`. A listed approved domain is omitted;
-each other AI domain and its subdomains resolve to `0.0.0.0`.
+each other AI domain and its subdomains resolve to `0.0.0.0` for IPv4 and `::`
+for IPv6, blocking A and AAAA lookups.
 
 ### Configure dnsmasq on the Kali gateway
 
@@ -62,7 +63,9 @@ each other AI domain and its subdomains resolve to `0.0.0.0`.
    python3 blocking/generate_blocklist.py
    ```
 
-4. Create `/etc/dnsmasq.d/shadowguard.conf` and add:
+4. Copy `blocking/dnsmasq-shadowguard.conf` to
+   `/etc/dnsmasq.d/shadowguard.conf`. Set its commented `conf-file` value to
+   the absolute project path to load the generated blocklist:
 
    ```ini
    interface=eth1
@@ -94,3 +97,16 @@ each other AI domain and its subdomains resolve to `0.0.0.0`.
 
 For a plain language description, see
 [`docs/blocking_explained.md`](docs/blocking_explained.md).
+
+The supplied settings include Firefox's `use-application-dns.net` DoH canary,
+which signals Firefox not to enable built-in DoH and encourages it to use the
+gateway resolver. This is a cooperative signal, not a universal encrypted DNS
+block. See [`docs/blocking_explained.md`](docs/blocking_explained.md).
+
+### Block QUIC
+
+QUIC uses UDP port 443, where this detector cannot inspect TCP TLS SNI. Review
+and run `blocking/block_quic.sh` on the Kali gateway to drop forwarded UDP 443
+traffic arriving from `eth1`. Browsers then fall back to TCP/TLS, whose SNI the
+detector can inspect. The Ubuntu static network setup is documented in
+[`docs/client_network_setup.md`](docs/client_network_setup.md).

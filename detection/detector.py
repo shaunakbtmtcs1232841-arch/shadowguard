@@ -1,6 +1,7 @@
 """Watch DNS and TLS traffic for requests to configured AI domains."""
 
 import argparse
+import logging
 import sys
 import time
 from datetime import datetime
@@ -13,6 +14,9 @@ if str(REPO_ROOT) not in sys.path:
 
 from config import AI_DOMAINS_FILE, APPROVED_DOMAINS_FILE, CAPTURE_INTERFACES  # noqa: E402
 from db import log_event  # noqa: E402
+
+# Suppress Scapy TLS parser warnings for cipher suites it does not recognize.
+logging.getLogger("scapy").setLevel(logging.ERROR)
 from scapy.all import DNS, DNSQR, IP, IPv6, TCP, UDP, sniff  # noqa: E402
 from scapy.layers.tls.all import TLSClientHello, TLS_Ext_ServerName  # noqa: E402
 
@@ -129,7 +133,7 @@ def handle_packet(packet, known_domains, approved_domains=None, debug=False):
 
     # Show a readable local time to the gateway operator.
     alert_time = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
-    print(f"[ALERT] {alert_time} | client={client_ip} | domain={domain} | source={source}", flush=True)
+    print(f"[{action.upper()}] {alert_time} | client={client_ip} | domain={domain} | source={source}", flush=True)
     log_event(
         client_ip,
         domain,

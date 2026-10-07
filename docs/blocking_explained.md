@@ -1,26 +1,33 @@
 # DNS blocking explained
 
-When a computer opens a website, it first asks DNS for the address associated
-with a name such as `example.com`. In this lab, the Ubuntu client sends that
-question to the Kali gateway at `192.168.50.1`, where dnsmasq listens.
+When a computer opens a website, it asks DNS for the address associated with
+the name. In this lab, the Ubuntu client sends that question to the Kali
+gateway at `192.168.50.1`, where dnsmasq listens.
 
-ShadowGuard's generator creates a dnsmasq rule for each AI domain that is not
-approved. A rule looks like this:
+ShadowGuard's generator creates a dnsmasq rule for each unapproved AI domain.
+For example:
 
 ```ini
 address=/example.ai/0.0.0.0
+address=/example.ai/::
 ```
 
-This tells dnsmasq to answer requests for `example.ai` and names below it, such
-as `api.example.ai`, with `0.0.0.0`. That address does not lead to the real
-website, so the client cannot connect to it using the returned DNS answer.
+These rules apply to the domain and its subdomains. The IPv4 sink address
+blocks A lookups, and the IPv6 sink address blocks AAAA lookups. Approved
+domains are omitted; other DNS queries are forwarded to `8.8.8.8`.
 
-Approved domains are left out of the generated rules. For other names, dnsmasq
-forwards the DNS question to `8.8.8.8` and returns the normal answer to the
-client. If a domain list changes, run `python3
-blocking/generate_blocklist.py` again and restart dnsmasq to load the new rules.
+The supplied dnsmasq settings map `use-application-dns.net`, Firefox's DoH
+canary domain, to no address. Firefox uses that signal to avoid enabling
+built-in DNS over HTTPS on a network that indicates it should not be used.
+This cooperative signal encourages Firefox to use gateway DNS; it does not
+block every browser or encrypted DNS client.
 
-DNS blocking controls name lookups through this gateway. A device that uses a
-different DNS server, a saved address, or a direct IP connection may avoid
-these DNS rules, so the lab client must be configured to use the gateway's DNS
-service.
+Browsers may send HTTPS over QUIC using UDP port 443. ShadowGuard's detector
+inspects TCP TLS Client Hello packets, so `blocking/block_quic.sh` drops
+forwarded UDP 443 traffic arriving from `eth1`. Browsers then fall back to
+TCP/TLS, whose SNI the detector can inspect. Review and apply the firewall
+rule on the Kali gateway.
+
+DNS blocking controls lookups through this gateway. A device using another DNS
+server, a saved address, or a direct IP connection may avoid these DNS rules,
+so configure the lab client to use the gateway's DNS service.
