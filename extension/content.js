@@ -3,6 +3,8 @@
   "use strict";
   const rules = globalThis.ShadowGuardRules;
   if (!rules) return;
+  // Set to true while troubleshooting browser event handling.
+  const DEBUG_EVENTS = false;
 
   function editorFrom(target) {
     const element = target && target.nodeType === 1 ? target : target && target.parentElement;
@@ -42,23 +44,73 @@
     return true;
   }
 
+  function debugEvent(event, button, decision) {
+    if (DEBUG_EVENTS) console.debug("[ShadowGuard] prompt send check", { event: event.type, clicked: event.target, button: button, decision: decision });
+  }
+
+  function editorInComposer(button) {
+    // Walk outward from the button; the nearest ancestor containing an editor
+    // is the shared composer container, even when the icon is the click target.
+    let container = button;
+    while (container && container !== document.documentElement) {
+      const editor = container.querySelector && container.querySelector("textarea, [contenteditable='true'], [role='textbox']");
+      if (editor && editorFrom(editor)) return { container: container, editor: editor };
+      container = container.parentElement;
+    }
+    return null;
+  }
+
+  function checkSend(event) {
+    const target = event.target && event.target.nodeType === 1 ? event.target : event.target && event.target.parentElement;
+    if (!target) return;
+    // Always resolve nested icon/span targets to their actual button first.
+    const button = target.closest("button, [role='button']");
+    if (!button) {
+      debugEvent(event, null, "no button");
+      return;
+    }
+    const label = [button.getAttribute("aria-label"), button.getAttribute("title")].filter(Boolean).join(" ");
+    const composer = editorInComposer(button);
+    const isSend = /send/i.test(label) || button.getAttribute("type") === "submit" || !!composer;
+    if (!isSend) {
+      debugEvent(event, button, "not a send button");
+      return;
+    }
+    const editor = composer ? composer.editor : button.closest("form") && button.closest("form").querySelector("textarea, [contenteditable='true'], [role='textbox']");
+    const text = editorFrom(editor) ? editorText(editor) : "";
+    const findings = rules.scanText(text);
+    debugEvent(event, button, findings.length ? "blocked" : "allowed");
+    if (findings.length) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      showWarning(findings);
+      browser.storage.local.get({ blockedAttempts: 0 }).then(data => browser.storage.local.set({ blockedAttempts: data.blockedAttempts + 1 })).catch(() => {});
+    }
+  }
+
   document.addEventListener("keydown", event => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
     const editor = editorFrom(event.target);
     if (editor) block(event, editorText(editor));
   }, true);
 
-  document.addEventListener("click", event => {
-    const target = event.target && event.target.nodeType === 1 ? event.target : event.target && event.target.parentElement;
-    if (!target) return;
-    const button = target.closest("button, [role='button'], input[type='submit']");
-    if (!button) return;
-    const label = [button.getAttribute("aria-label"), button.getAttribute("title"), button.innerText, button.value].filter(Boolean).join(" ").toLowerCase();
-    const isSend = /send|submit|message/.test(label) || button.getAttribute("type") === "submit" || button.hasAttribute("data-testid") && /send/i.test(button.getAttribute("data-testid"));
-    if (!isSend) return;
-    const container = button.closest("form") || button.parentElement && button.parentElement.parentElement || document;
-    const editor = container.querySelector("textarea, [contenteditable='true'], [role='textbox']") || document.activeElement;
-    if (editorFrom(editor)) block(event, editorText(editor));
+  // Register at document scope during document_start so the guard runs before
+  // handlers installed later by the site. Checking multiple input phases also
+  // protects pages that submit on pointer or touch rather than click.
+  for (const eventName of ["pointerdown", "mousedown", "click", "touchstart"]) {
+    document.addEventListener(eventName, checkSend, true);
+  }
+  document.addEventListener("submit", event => {
+    const form = event.target;
+    if (!form || !form.querySelector) return;
+    const editor = form.querySelector("textarea, [contenteditable='true'], [role='textbox']");
+    if (!editorFrom(editor)) return;
+    const findings = rules.scanText(editorText(editor));
+    if (!findings.length) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    showWarning(findings);
+    browser.storage.local.get({ blockedAttempts: 0 }).then(data => browser.storage.local.set({ blockedAttempts: data.blockedAttempts + 1 })).catch(() => {});
   }, true);
 
   document.addEventListener("paste", event => {

@@ -34,3 +34,14 @@ Paste is checked before the pasted content enters the editor. Enter and send
 button checks inspect the current editor contents. Detection happens locally
 in the page; full prompt values are not sent to a server or saved by the
 extension.
+
+## Bug found in testing: send button bypass (click landed on an icon inside the button) and how it was fixed
+
+Testing showed that clicking Claude's orange send arrow could send a sensitive
+prompt. The browser reported the inner icon as the click target, so the first
+version did not reliably identify the surrounding button. The content script
+now resolves the target to its closest real button and listens during capture
+for pointer, mouse, click, touch, and form-submit events. It treats a button as
+a send control when its accessible label or title says “send,” it submits a
+form, or it shares a composer container with the prompt editor. A debug flag in
+`content.js` can be enabled to log the target, resolved button, and decision.
