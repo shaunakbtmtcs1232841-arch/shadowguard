@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "ShadowGuard Prompt Guard",
+  "version": "1.0.0",
+  "description": "Stops sensitive information from being sent to approved AI sites.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://claude.ai/*", "https://anthropic.com/*", "https://*.anthropic.com/*"],
+  "content_scripts": [{
+    "matches": ["https://claude.ai/*", "https://*.claude.ai/*", "https://anthropic.com/*", "https://*.anthropic.com/*"],
+    "js": ["rules.js", "content.js"],
+    "run_at": "document_start"
+  }],
+  "action": {"default_title": "ShadowGuard Prompt Guard", "default_popup": "popup.html"},
+  "browser_specific_settings": {"gecko": {"id": "promptguard@shadowguard.local"}}
+}

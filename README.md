@@ -110,3 +110,23 @@ and run `blocking/block_quic.sh` on the Kali gateway to drop forwarded UDP 443
 traffic arriving from `eth1`. Browsers then fall back to TCP/TLS, whose SNI the
 detector can inspect. The Ubuntu static network setup is documented in
 [`docs/client_network_setup.md`](docs/client_network_setup.md).
+
+## Firefox Prompt Guard extension
+
+The `extension/` folder contains the ShadowGuard Prompt Guard Firefox
+extension. It checks prompts on Claude and Anthropic pages for sensitive
+keywords and common credential or personal-data patterns, then blocks matching
+Enter, send-button, and paste actions. The extension keeps a local count of
+blocked attempts. See [`docs/extension_explained.md`](docs/extension_explained.md)
+for a simple explanation of its operation and limits.
+
+To load it in Firefox for testing:
+
+1. Open `about:debugging` in Firefox.
+2. Select **This Firefox**, then **Load Temporary Add-on…**.
+3. Choose `extension/manifest.json` from this project.
+4. Open `claude.ai` or an `anthropic.com` page. Click the extension icon to
+   see its status, blocked-prompt count, and checked categories.
+
+Temporary add-ons are removed when Firefox restarts; load the manifest again
+to continue testing. The approved-site list is in `extension/rules.js`.
