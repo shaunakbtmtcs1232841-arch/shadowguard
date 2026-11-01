@@ -35,7 +35,9 @@ button checks inspect the current editor contents. Detection happens locally
 in the page; full prompt values are not sent to a server or saved by the
 extension.
 
-## Bug found in testing: send button bypass (click landed on an icon inside the button) and how it was fixed
+## Bypasses found in testing
+
+### Send button bypass (click landed on an icon inside the button)
 
 Testing showed that clicking Claude's orange send arrow could send a sensitive
 prompt. The browser reported the inner icon as the click target, so the first
@@ -45,3 +47,19 @@ for pointer, mouse, click, touch, and form-submit events. It treats a button as
 a send control when its accessible label or title says “send,” it submits a
 form, or it shares a composer container with the prompt editor. A debug flag in
 `content.js` can be enabled to log the target, resolved button, and decision.
+
+### Misspelt sensitive keywords
+
+Testing also found that an exact keyword check missed typos such as
+`passqword`. The rules now lowercase and normalize common separators and
+leetspeak, then allow one edit for keywords at least six letters long. For
+example, `passqword`, `pasword`, and `passwrd` can match `password`, while
+`passport` stays allowed because it is two edits away. A mixed uppercase,
+lowercase, digit, and symbol value of at least eight characters is also
+flagged, either on its own or near credential wording. Findings identify a
+misspelt keyword and show only a masked sample.
+
+These broader checks catch common attempts to disguise a secret, but increase
+the chance of a false alarm. Keeping the edit-distance limit at one and
+requiring all four character types for standalone password-like values helps
+balance that trade-off; users should still review warnings before retrying.

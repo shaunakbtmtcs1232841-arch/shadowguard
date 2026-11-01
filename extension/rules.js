@@ -27,6 +27,62 @@
     return compact.slice(0, 4) + "*".repeat(Math.min(12, compact.length - 4));
   }
 
+  function normalizeWord(value) {
+    return String(value).toLowerCase()
+      .replace(/[@]/g, "a").replace(/[0]/g, "o").replace(/[1]/g, "i")
+      .replace(/[3]/g, "e").replace(/[4]/g, "a").replace(/[5$]/g, "s")
+      .replace(/[ ._-]/g, "");
+  }
+
+  function editDistanceAtMostOne(left, right) {
+    if (Math.abs(left.length - right.length) > 1) return false;
+    let i = 0;
+    let j = 0;
+    let edits = 0;
+    while (i < left.length && j < right.length) {
+      if (left[i] === right[j]) { i++; j++; continue; }
+      if (++edits > 1) return false;
+      if (left.length > right.length) i++;
+      else if (right.length > left.length) j++;
+      else { i++; j++; }
+    }
+    if (i < left.length || j < right.length) edits++;
+    return edits <= 1;
+  }
+
+  function keywordFindings(source, add) {
+    // Keep original offsets so the warning can show a masked version of the
+    // exact word, while matching a normalized copy of it.
+    const words = [];
+    const wordPattern = /[A-Za-z0-9@$]+/g;
+    let match;
+    while ((match = wordPattern.exec(source)) !== null) {
+      words.push({ value: match[0], start: match.index, end: match.index + match[0].length });
+    }
+    const keywordForms = RULES.keywords.map(keyword => ({ original: keyword, normalized: normalizeWord(keyword) }));
+    for (let start = 0; start < words.length; start++) {
+      let candidate = "";
+      for (let end = start; end < words.length && end - start <= 15; end++) {
+        if (end > start && !/^[ ._-]*$/.test(source.slice(words[end - 1].end, words[end].start))) break;
+        candidate += words[end].value;
+        const normalized = normalizeWord(candidate);
+        if (!normalized) continue;
+        for (const keyword of keywordForms) {
+          const exact = normalized === keyword.normalized;
+          const fuzzy = !exact && keyword.normalized.length >= 6 && editDistanceAtMostOne(normalized, keyword.normalized);
+          if (!exact && !fuzzy) continue;
+          const original = source.slice(words[start].start, words[end].end);
+          const type = fuzzy ? "sensitive keyword (misspelt): " + original : "sensitive keyword: " + keyword.original;
+          add(type, original);
+        }
+      }
+    }
+  }
+
+  function isPasswordLike(value) {
+    return value.length >= 8 && /[A-Z]/.test(value) && /[a-z]/.test(value) && /\d/.test(value) && /[^A-Za-z0-9]/.test(value);
+  }
+
   function scanText(text) {
     const source = String(text || "");
     const findings = [];
@@ -38,10 +94,20 @@
         findings.push({ type: type, masked_value: mask(value) });
       }
     }
-    for (const keyword of RULES.keywords) {
-      const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const match = new RegExp("\\b" + escaped + "\\b", "i").exec(source);
-      if (match) add("sensitive keyword: " + keyword, match[0]);
+    keywordFindings(source, add);
+    // Mixed-case, digit, and symbol tokens are suspicious even without a
+    // nearby keyword; nearby credential words make their context clearer.
+    const valuePattern = /[^\s,;]+/g;
+    let valueMatch;
+    while ((valueMatch = valuePattern.exec(source)) !== null) {
+      const value = valueMatch[0].replace(/^[([{]+|[)\]}.,!?]+$/g, "");
+      if (!isPasswordLike(value)) continue;
+      const before = source.slice(Math.max(0, valueMatch.index - 80), valueMatch.index);
+      const nearCredential = /(?:\bis\b|[:=])\s*(?:[\s\S]{0,50})$/i.test(before) && RULES.keywords.some(keyword => {
+        const normalizedBefore = normalizeWord(before);
+        return normalizedBefore.includes(normalizeWord(keyword));
+      });
+      if (nearCredential || isPasswordLike(value)) add("password-like value", value);
     }
     for (const rule of RULES.patterns) {
       rule.regex.lastIndex = 0;

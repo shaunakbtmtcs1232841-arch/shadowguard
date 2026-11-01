@@ -22,6 +22,10 @@ for (const [text, expected] of sensitive) {
   assert.ok(hasType(text, expected), `Expected ${JSON.stringify(text)} to match ${expected}`);
   for (const finding of scanText(text)) assert.equal(typeof finding.masked_value, "string");
 }
-for (const text of ["write a poem about the sea", "Explain how photosynthesis works", "Plan a weekend trip to Jaipur", "What is the capital of France?"]) assert.deepEqual(scanText(text), [], `Expected ordinary prompt to pass: ${text}`);
+for (const text of ["write a poem about the sea", "Explain how photosynthesis works", "Plan a weekend trip to Jaipur", "What is the capital of France?", "my passport expired", "how do I reset my email account"]) assert.deepEqual(scanText(text), [], `Expected ordinary prompt to pass: ${text}`);
+for (const text of ["my passqword is Test@123", "p@ssw0rd: abc", "pass word = x", "pwd: Hello@2024"]) {
+  assert.ok(scanText(text).length > 0, `Expected sensitive prompt to be blocked: ${text}`);
+}
+assert.ok(scanText("my passqword is Test@123").some(f => f.type.includes("sensitive keyword (misspelt): passqword")));
 assert.deepEqual(scanText("My password is abc and the API key is sk-abcdefghijklmnop").map(f => f.type).sort(), ["API key", "sensitive keyword: api key", "sensitive keyword: password"]);
 console.log("All extension rule tests passed.");
