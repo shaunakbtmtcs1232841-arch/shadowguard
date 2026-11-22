@@ -1,6 +1,6 @@
 # How the prompt classifier works
 
-ShadowGuard keeps its existing JavaScript rules and adds a machine-learning score beside them. The training script compares each approach and evaluates a hybrid that flags when either the rules match or the model score reaches a threshold selected on a generated validation split.
+ShadowGuard uses regex rules and a text classifier to decide whether to allow, warn about, or block a prompt. Strongly structured secret formats block immediately. Keyword-only matches and prompts without regex hits use thresholds tuned on the generated validation split.
 
 ## TF-IDF
 
@@ -12,7 +12,7 @@ Character n-grams are short overlapping chunks of letters, such as `pass`, `word
 
 ## Logistic regression
 
-Logistic regression learns a weight for each text feature. It combines those weights to estimate the chance that a prompt is sensitive. The classifier uses balanced class weights so mistakes on either label matter during training. A score of 0.5 or above is treated as sensitive.
+Logistic regression learns a weight for each text feature. It combines those weights to estimate the chance that a prompt is sensitive. The classifier uses balanced class weights so mistakes on either label matter during training. The generated validation split selects the ML-only threshold and the three decision thresholds; neither development nor final test data tunes them.
 
 ## Precision, recall, and F1
 
@@ -20,9 +20,11 @@ Precision answers: of the prompts flagged as sensitive, how many really are sens
 
 ## Shortcut learning and the fix
 
-An early evaluation exposed shortcut learning: the strongest model features included repeated-zero strings such as `0000` and demo markers. Those clues made the synthetic classes easy to separate, but they did not represent sensitive content and did not transfer to hand-written prompts; recall on `data/manual_test.csv` was only 0.58. We detected the problem by inspecting the model's highest positive-weight features and comparing generated-set performance with the separate manual set.
+An early evaluation exposed shortcut learning: the strongest model features included repeated-zero strings such as `0000` and demo markers. A later review found that ordinary function words such as `my`, `to`, `the`, and `is` could also separate classes because normal prompts were mostly security questions while sensitive prompts used unrelated everyday wording. We detected these shortcuts by inspecting the model's highest positive-weight features and checking the errors on the reviewed development set.
 
-The generator now uses random-looking secret values instead of repeated-zero placeholders. It creates matched pairs with the exact same sentence frame, filler word (including `demo`, `mock`, `fake`, `sample`, `test`, and `example`), name, date, and ordinary number on both labels; only the prompt content changes. It also includes harmless questions about sensitive topics, casual Hinglish phrasing, misspellings, leetspeak, spaced words, unlabelled secrets, and confidential business, medical, and financial content. The training report uses five-fold cross-validation on generated training data, selects its decision threshold using a generated validation split, and reserves the manual set for final evaluation only.
+Normal training prompts now come mostly from the Databricks Dolly 15K instruction dataset, alongside hard-negative questions about passwords, tokens, PAN, Aadhaar, OTP, and PINs. Sensitive examples include realistic fake secrets inserted into Dolly instructions, so everyday wording appears in both labels. Dolly is distributed under the Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0) license; retain attribution and share adaptations under the same license. The fetch script filters instructions that match the regex baseline. `data/dev_test.csv` contains the reviewed development prompts, and only `data/final_test.csv` is used for final evaluation.
+
+The decision logic returns `BLOCK` for strong formats such as API and AWS keys, JWTs, bearer tokens, private keys, PAN, Aadhaar, card numbers, and connection strings. Keyword-only regex matches block only when their score meets `t_kw`; without a regex hit, scores at or above `t_high` block, scores at or above `t_low` warn, and lower scores allow. All thresholds are chosen on generated validation data.
 
 ## Why combine rules and ML?
 
