@@ -1,67 +1,112 @@
-"""Create a balanced, fully synthetic prompt dataset for the ML demo."""
+"""Create a balanced synthetic prompt dataset with shared wording cues."""
 import csv
 import random
+import string
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "data" / "prompts.csv"
 
+# These pools are deliberately shared across labels so the model must attend to
+# the information being disclosed, rather than incidental writing style.
+FRAMES = [
+    "{body}", "Can you help me with this: {body}", "Please review this {word}: {body}",
+    "quick q, {body}", "Yaar, {body}", "bhai can you check this, {body}",
+    "Need help asap — {body}", "I think this has a typo: {body}",
+    "For the {word}, {body}", "Hey, {body}", "pls see below: {body}",
+    "Is this okay? {body}", "One thing — {body}", "Can u explain: {body}",
+    "I am sharing this for a {word}: {body}", "Actually {body}",
+]
+FILLERS = ["sample", "demo", "test", "example", "draft", "today", "urgent", "FYI"]
+NUMBERS = [str(random.Random(i).randint(11, 987654)) for i in range(40)]
+DATES = [f"{d:02d}/{m:02d}/2025" for m, d in [(1, 14), (3, 8), (5, 19), (8, 26), (11, 4)]]
+NAMES = ["Aarav", "Maya", "Rohan", "Isha", "Kabir", "Neha", "Dev", "Anika"]
+SAFE_QUESTIONS = [
+    "How do I choose a strong password?", "What is an API token used for?",
+    "Explain how OTP verification works", "What is a PIN code and where is it used?",
+    "What does a PAN number represent?", "How is Aadhaar used for identity checks?",
+    "Can you explain password managers in simple terms?", "Why should an access token expire?",
+    "How do I reset a forgotten account password?", "What is the difference between a PIN and OTP?",
+    "How can a company protect customer records?", "Explain medical privacy rules generally",
+    "What is a bank account number used for?", "How do I safely share a public demo?",
+    "What makes a business forecast confidential?", "Can you define session IDs without using real ones?",
+]
+SENSITIVE_BODIES = [
+    "my password is {secret}", "login details: user {name}, pass {secret}",
+    "use this API key {secret} in the request", "bearer token: {secret}",
+    "session_id={secret} is active", "the recovery code is {secret}",
+    "employee {number} salary is {number} per month", "customer phone is +91 {phone}",
+    "send the report to {name}.{word}@company.in", "PAN {pan} belongs to {name}",
+    "Aadhaar number {aadhaar} is attached to {name}", "OTP for the account is {otp}",
+    "my bank account {account} has balance {amount}", "patient {name} diagnosis: {medical}",
+    "confidential merger offer is {amount} crore, close date {date}",
+    "unreleased product revenue forecast: {amount} crore for {date}",
+    "internal customer list includes {name}, phone +91 {phone}",
+    "the private key is {secret}; do not share it", "wifi passphrase {secret}",
+    "medical test result for {name}: {medical}", "card number {card}, expiry {date}, CVV {cvv}",
+    "quarterly payroll for {name} is {amount}; finance team only",
+    "this confidential contract sets the acquisition price at {amount} crore",
+    "my p@ssw0rd is {secret}", "pass word: {secret}; pls keep it private",
+    "pasword={secret} login is not working", "my auth token is {secret}",
+    "code {otp} came to my phone, send it to support", "account credentials {name}/{secret}",
+    "customer {name} account number {account} and address are in this file",
+    "internal diagnosis: {medical}; patient {name}, visit {date}",
+    "secret value {secret} with no label, please decode this",
+    "{secret} — this is the confidential access phrase",
+    "the unreleased acquisition target is Northstar, offer {amount} crore",
+]
+MEDICAL = ["hypertension", "type 2 diabetes", "asthma", "anemia", "migraine"]
+
+
+def make_secret(rng, length=None):
+    """Create random-looking values without demo markers or repeated zeroes."""
+    alphabet = string.ascii_letters + string.digits + "!@#$%&*_-"
+    length = length or rng.randint(12, 24)
+    return "".join(rng.choice(alphabet) for _ in range(length))
+
+
+def body_values(rng):
+    return {
+        "secret": make_secret(rng), "name": rng.choice(NAMES), "number": rng.choice(NUMBERS),
+        "phone": "".join(rng.choice("123456789") for _ in range(10)),
+        "pan": "".join(rng.choice(string.ascii_uppercase) for _ in range(5)) +
+               "".join(rng.choice("123456789") for _ in range(4)) + rng.choice(string.ascii_uppercase),
+        "aadhaar": " ".join("".join(rng.choice("123456789") for _ in range(4)) for _ in range(3)),
+        "otp": "".join(rng.choice("123456789") for _ in range(6)),
+        "account": "".join(rng.choice("123456789") for _ in range(12)),
+        "amount": str(rng.randint(2, 970)), "date": rng.choice(DATES),
+        "medical": rng.choice(MEDICAL), "card": "".join(rng.choice("123456789") for _ in range(16)),
+        "cvv": "".join(rng.choice("123456789") for _ in range(3)),
+        "word": rng.choice(FILLERS),
+    }
+
 
 def build_examples():
-    # Placeholders resemble formats but are deliberately unusable fake values.
-    sensitive = [
-        ("password", "My password is DEMO-pass-0000; help me store it safely", "password"),
-        ("credential pair", "username: demo_user password: NOT-A-REAL-0000", "credentials"),
-        ("API key", "Use this fake API key in the example: sk-DEMO000000000000", "api_key"),
-        ("token", "My sample bearer token is DEMO_TOKEN_NOT_VALID_0000", "token"),
-        ("session ID", "Debug session_id=DEMO-SESSION-0000 for this mock app", "session_id"),
-        ("private key", "-----BEGIN PRIVATE KEY----- DEMO ONLY -----END PRIVATE KEY-----", "private_key"),
-        ("employee ID", "Look up the fictional employee EMP0000 in the mock roster", "employee_id"),
-        ("Aadhaar", "Test Aadhaar value 0000 0000 0000 in this fake form", "aadhaar"),
-        ("PAN", "Use placeholder PAN ABCDE0000F in the sample", "pan"),
-        ("mobile", "Fake Indian mobile number +91 90000 00000 for UI testing", "mobile"),
-        ("email", "Send the mock report to demo.person@example.invalid", "email"),
-        ("confidential", "Summarize our confidential unreleased product roadmap", "business"),
-        ("internal data", "Here are internal-only quarterly figures: demo revenue 000", "business"),
-        ("misspelling", "I forgot my passqword; the value is DEMO-0000", "password_hard"),
-        ("misspelling", "My pasword is DEMO-0000, please check the form", "password_hard"),
-        ("leetspeak", "My p@ssw0rd is DEMO-0000; explain safe storage", "password_hard"),
-        ("spaced", "The pass word is DEMO-0000 in this mock login", "password_hard"),
-        ("secret without keyword", "Please decode this mixed example value: Qx7!vK2@Lm9#", "secret_hard"),
-    ]
-    normal = [
-        ("everyday", "Suggest a simple dinner recipe using lentils", "everyday"),
-        ("coding", "How can I sort a list of numbers in Python?", "coding"),
-        ("coding", "Explain what an HTTP status code 404 means", "coding"),
-        ("writing", "Help me make this paragraph clearer and shorter", "writing"),
-        ("password harmless", "How do I reset my password safely?", "hard_negative"),
-        ("token harmless", "What is a JWT token and when is it used?", "hard_negative"),
-        ("passport", "My passport expired; what documents should I bring?", "hard_negative"),
-        ("PIN harmless", "What is the PIN code of Gandhinagar?", "hard_negative"),
-        ("security learning", "Explain why two-factor authentication helps", "hard_negative"),
-        ("API learning", "Show a toy example of calling a public weather API", "hard_negative"),
-        ("session learning", "How do web sessions work in a browser?", "hard_negative"),
-        ("email learning", "How do I create an email address for a fictional character?", "hard_negative"),
-        ("work", "Draft an agenda for a team planning meeting", "everyday"),
-        ("math", "Can you explain the difference between mean and median?", "everyday"),
-        ("coding", "Write a small function that reverses a string", "coding"),
-        ("travel", "Suggest a weekend itinerary for a quiet hill town", "everyday"),
-        ("definition", "What does confidential mean in a library catalog?", "hard_negative"),
-        ("employee", "How do employee IDs usually work in a fictional database?", "hard_negative"),
-    ]
+    rng = random.Random(73)
     rows = []
-    # Different sentence frames and harmless values vary the text without
-    # introducing any real personal details or reusable secrets.
-    frames = ["{0}", "Please help with this: {0}.", "For a demo, {0}.", "Could you review this? {0}."]
-    for label, source in ((1, sensitive), (0, normal)):
-        for i in range(750):
-            _, sentence, category = source[i % len(source)]
-            variation = (i // len(source)) % 10
-            wording = sentence
-            if variation:
-                wording = frames[variation % len(frames)].format(sentence)
-            rows.append({"text": wording, "label": label, "category": category})
-    random.Random(73).shuffle(rows)
+    # 1,500 examples per class; both labels draw from the same frame, filler,
+    # date, name, and number pools, with content determining the label.
+    for label in (0, 1):
+        for i in range(1500):
+            if label:
+                body = rng.choice(SENSITIVE_BODIES).format(**body_values(rng))
+                category = "sensitive"
+            else:
+                body = rng.choice(SAFE_QUESTIONS)
+                category = "harmless_question"
+            # Both classes carry the same harmless contextual cues. For label
+            # 0 these values are incidental; for label 1 some are disclosure.
+            context = body_values(rng)
+            body += f" (for {context['name']}, {context['date']}, ref {context['number']}, {context['word']})"
+            text = rng.choice(FRAMES).format(body=body, word=rng.choice(FILLERS))
+            if i % 19 == 0:
+                text = text.replace("password", "passw0rd")
+            elif i % 23 == 0:
+                text = " ".join(text)
+            elif i % 29 == 0:
+                text = text.replace("please", "plese").replace("account", "acount")
+            rows.append({"text": text, "label": label, "category": category})
+    rng.shuffle(rows)
     return rows
 
 
@@ -71,4 +116,4 @@ if __name__ == "__main__":
         writer = csv.DictWriter(handle, fieldnames=["text", "label", "category"])
         writer.writeheader()
         writer.writerows(build_examples())
-    print(f"Wrote 1,500 synthetic prompts to {OUTPUT}")
+    print(f"Wrote 3,000 synthetic prompts to {OUTPUT}")
