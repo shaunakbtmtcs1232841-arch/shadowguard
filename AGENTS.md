@@ -26,7 +26,8 @@ All modules write to data/events.db, table `events`:
 id, timestamp, client_ip, domain, module, action, details
 
 ## Coding rules
-- Python 3 only. Allowed libraries: scapy, mitmproxy, flask, sqlite3, pytest.
+- Python 3 only. Allowed libraries: scapy, mitmproxy, flask, sqlite3, pytest,
+  scikit-learn, pandas, joblib.
 - Keep code simple and readable; this is a student project that must be
   explained in a viva. Add clear comments explaining each step.
 - Settings (interface name, file paths) go in a config.py, not hard-coded.
