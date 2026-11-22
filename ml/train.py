@@ -48,6 +48,25 @@ def score(y_true, predicted):
     return {"Precision": precision, "Recall": recall, "F1": f1, "Accuracy": accuracy_score(y_true, predicted), "matrix": matrix}
 
 
+def evaluate_approaches(model, texts, labels):
+    """Score all three approaches against one labeled set."""
+    ml_predictions = (model.predict_proba(texts)[:, 1] >= 0.5).astype(int)
+    regex_predictions = [regex_predict(text) for text in texts]
+    hybrid_predictions = [int(rule or ml) for rule, ml in zip(regex_predictions, ml_predictions)]
+    return {
+        "Regex only": score(labels, regex_predictions),
+        "ML only": score(labels, ml_predictions),
+        "Hybrid": score(labels, hybrid_predictions),
+    }
+
+
+def append_results_table(lines, results):
+    lines.extend(["| Approach | Precision | Recall | F1 | Accuracy | Confusion matrix |", "|---|---:|---:|---:|---:|---|"])
+    for name, values in results.items():
+        matrix = values["matrix"]
+        lines.append(f"| {name} | {values['Precision']:.3f} | {values['Recall']:.3f} | {values['F1']:.3f} | {values['Accuracy']:.3f} | `[[{matrix[0,0]}, {matrix[0,1]}], [{matrix[1,0]}, {matrix[1,1]}]]` |")
+
+
 def main():
     frame = pd.read_csv(ROOT / "data" / "prompts.csv")
     train_x, test_x, train_y, test_y = train_test_split(frame.text, frame.label, test_size=0.2, random_state=42, stratify=frame.label)
@@ -57,18 +76,25 @@ def main():
     ])
     model = Pipeline([("features", features), ("classifier", LogisticRegression(class_weight="balanced", max_iter=1000, random_state=42))])
     model.fit(train_x, train_y)
-    probabilities = model.predict_proba(test_x)[:, 1]
-    ml_pred = (probabilities >= 0.5).astype(int)
-    regex_pred = [regex_predict(text) for text in test_x]
-    hybrid_pred = [int(r or m) for r, m in zip(regex_pred, ml_pred)]
-    results = {"Regex only": score(test_y, regex_pred), "ML only": score(test_y, ml_pred), "Hybrid": score(test_y, hybrid_pred)}
+    results = evaluate_approaches(model, test_x, test_y)
+    manual_frame = pd.read_csv(ROOT / "data" / "manual_test.csv")
+    if not {"text", "label"}.issubset(manual_frame.columns):
+        raise ValueError("data/manual_test.csv must have text,label columns")
+    manual_frame = manual_frame.dropna(subset=["text", "label"])
+    if not manual_frame.empty and not manual_frame["label"].isin([0, 1]).all():
+        raise ValueError("Manual labels must be 0 (normal) or 1 (sensitive)")
+    manual_results = evaluate_approaches(model, manual_frame.text, manual_frame.label.astype(int)) if not manual_frame.empty else None
     joblib.dump(model, ROOT / "ml" / "model.joblib")
     png_chart(results, ROOT / "ml" / "results.png")
 
-    lines = ["# ML prompt classifier results", "", f"Dataset: {len(frame)} synthetic prompts; {len(train_x)} train and {len(test_x)} test examples (stratified 80/20 split).", "", "Positive class (1) means sensitive. Confusion matrices use rows=actual [normal, sensitive] and columns=predicted [normal, sensitive].", "", "| Approach | Precision | Recall | F1 | Accuracy | Confusion matrix |", "|---|---:|---:|---:|---:|---|"]
-    for name, values in results.items():
-        matrix = values["matrix"]
-        lines.append(f"| {name} | {values['Precision']:.3f} | {values['Recall']:.3f} | {values['F1']:.3f} | {values['Accuracy']:.3f} | `[[{matrix[0,0]}, {matrix[0,1]}], [{matrix[1,0]}, {matrix[1,1]}]]` |")
+    lines = ["# ML prompt classifier results", "", f"Dataset: {len(frame)} synthetic prompts; {len(train_x)} train and {len(test_x)} test examples (stratified 80/20 split).", "", "Positive class (1) means sensitive. Confusion matrices use rows=actual [normal, sensitive] and columns=predicted [normal, sensitive].", "", "## Generated test split", ""]
+    append_results_table(lines, results)
+    lines += ["", "## Manual test set", "", f"Labeled hand-written prompts: {len(manual_frame)}.", ""]
+    if manual_results is None:
+        lines.append("No manual examples yet. Add rows to `data/manual_test.csv` with labels 0 (normal) or 1 (sensitive), then rerun training.")
+    else:
+        append_results_table(lines, manual_results)
+    lines += ["", "![Bar chart comparing precision, recall, F1, and accuracy for the generated test split](../ml/results.png)", "", "## Top 20 sensitive-driving features", "", "Positive logistic-regression weights push a prediction toward sensitive. Feature names are prefixed with `characters__` or `words__`.", ""]
     lines += ["", "![Bar chart comparing precision, recall, F1, and accuracy for the three approaches](../ml/results.png)", "", "## Top 20 sensitive-driving features", "", "Positive logistic-regression weights push a prediction toward sensitive. Feature names are prefixed with `characters__` or `words__`.", ""]
     fitted = model.named_steps["features"]
     names = fitted.get_feature_names_out()
