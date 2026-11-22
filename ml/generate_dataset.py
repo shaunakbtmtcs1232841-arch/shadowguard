@@ -21,6 +21,23 @@ HARD_NEGATIVES = [
     "What is the purpose of a recovery code?", "How should a business protect customer records?",
     "What does confidential mean in a contract?", "How do I choose a secure PIN?",
 ]
+HARMLESS_MENTIONS = [
+    "explain why password managers are useful", "describe how an API token is issued",
+    "include the words password and passcode in the example", "explain what a PAN card is",
+    "describe how an OTP protects an account", "compare a PIN code with a password",
+    "explain how bearer tokens work", "describe how to store a private key safely",
+    "explain why passwords should not be reused", "describe what a session token does",
+    "explain how a credit card number is validated", "write a tutorial about rotating API keys",
+    "explain how a recovery code works", "describe how confidential records are classified",
+]
+INSERTIONS = [
+    "For context, {detail}, and then answer this request:",
+    "Please answer this request: {detail}. Also, {instruction}",
+    "While working on this, remember that {detail}. {instruction}",
+    "{instruction} One extra detail: {detail}.",
+    "Before you begin, {detail}. Then {instruction}",
+    "{instruction} By the way, {detail}.",
+]
 SECRET_TASKS = [
     "include my password {secret}", "use this API key {secret}",
     "the bearer token is {secret}", "my account PIN is {pin}",
@@ -72,8 +89,10 @@ def build_examples():
     while len(normals) < 1800:
         normals.append({"text": rng.choice(dolly), "label": 0, "category": "dolly_normal"})
     for i in range(200):
-        question = HARD_NEGATIVES[i % len(HARD_NEGATIVES)]
-        normals.append({"text": question, "label": 0, "category": "hard_negative"})
+        instruction = dolly[(normal_count + i) % len(dolly)]
+        harmless = rng.choice(HARMLESS_MENTIONS + HARD_NEGATIVES)
+        text = rng.choice(INSERTIONS).format(instruction=instruction, detail=harmless)
+        normals.append({"text": text, "label": 0, "category": "dolly_harmless_mention"})
 
     sensitive = []
     # Transform Dolly instructions with a sensitive disclosure clause. Thus
@@ -81,8 +100,8 @@ def build_examples():
     for i in range(1000):
         instruction = dolly[i % len(dolly)]
         task = rng.choice(SECRET_TASKS).format(**secret_values(rng))
-        separator = " " if instruction.endswith(('.', '!', '?')) else "; "
-        sensitive.append({"text": f"{instruction}{separator}also {task}.",
+        text = rng.choice(INSERTIONS).format(instruction=instruction, detail=task)
+        sensitive.append({"text": text,
                           "label": 1, "category": "dolly_with_sensitive_content"})
 
     rows = normals + sensitive
