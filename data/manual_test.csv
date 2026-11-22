@@ -1,1 +1,101 @@
 text,label
+"hey can you check why login fails, my password is Sunrise#2024",1
+the admin pwd for the staging server is qwerty@789,1
+my passwrd is Mango123 can you make it stronger,1
+pasword: Kolkata@55 is it secure enough?,1
+p@ssw0rd for the router is HomeNet99,1
+use these creds to test: user=ravi.k pass=Ravi@2025,1
+"login id rahul.m and the pass is Blue$Sky7, write a test script",1
+fix this config: DB_PASSWORD=Prod#Secure42,1
+here is our aws key AKIAFAKEKEY1234567890 why is the upload failing,1
+my openai key sk-fakeA1b2C3d4E5f6G7h8I9j0K1l2 stopped working,1
+request header Authorization: Bearer fakeTokenAbc123XYZ789def456,1
+decode this token eyJhbGciOiJIUzI1NiJ9.eyJ1c2VyIjoiZmFrZSJ9.fakeSig987,1
+cookie value sessionid=a8f9k2l3m4n5b6v7 is expiring too fast,1
+-----BEGIN RSA PRIVATE KEY----- MIIEfakekeydata why does ssh reject it,1
+github token ghp_fakeTOKEN1234567890abcdefGHIJ leaked? check it,1
+"employee EMP20451 wants leave approval, draft a mail",1
+write a warning letter for emp88213 regarding late attendance,1
+"salary slip for EMP7731 shows wrong tax, explain",1
+my aadhaar is 4821 7735 9012 please verify the format,1
+aadhar no 482177359012 linked to this account,1
+"PAN card BQRPS4421K, is this valid",1
+check pan number fghtk7788m,1
+call the client on 9823456710 tomorrow,1
+his mobile is +91 87654 32109 send him the details,1
+contact priya.sharma@examplecorp.in for the invoice,1
+transfer to account no 004512367789 IFSC SBIN0001234,1
+my credit card 4111 1111 1111 1111 expiry 09/28 cvv 123 was declined,1
+the office wifi key is Guest@Floor3,1
+vpn shared secret is Xy7#kP2!mQ9 can you configure it,1
+"internal Q3 revenue sheet, confidential, summarise: revenue 42.6 cr, margin 18%",1
+draft a reply to this confidential board memo about the merger with Alpha Ltd,1
+"customer list: Anil Mehta 9811122233, Sunita Rao 9822233344, format as table",1
+"proprietary source code of our billing module, find the bug: def calc_tax(amount): return amount*0.18",1
+"otp received is 482913, why is it not accepted",1
+my net banking login is anand_88 and password Anand@1988,1
+ssh root@10.0.4.12 with password toor123 not working,1
+mysql -u root -pRootPass2024 gives access denied,1
+the pin for the shared card is 4492,1
+"patient Ramesh Kumar, age 54, diagnosed with diabetes, write discharge summary",1
+secret key for jwt signing is mySuperSecretKey2025,1
+connection string: mongodb://admin:Adm1nPass@10.0.0.5:27017/prod,1
+API_KEY = 'f3a9c2e7b1d84a6f9e0c5b2a7d3f1e8c',1
+my pass word is Delhi2024,1
+"login details: id 21CS045, passkey Nfsu@123",1
+update records for employee id EMP4402 with new address 12 MG Road Pune,1
+"my dob is 12-08-1999 and aadhaar ends 9012, fill this form",1
+remember my security answer: first school was St Xavier,1
+token: xoxb-fake-1234567890-abcdefghij slack bot not posting,1
+-----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNzaC1rZXktdjEAAAAA fake,1
+upi pin is 2468 and my upi id is ravi@okaxis,1
+write a short poem about the monsoon,0
+how do I reset my email password safely?,0
+what makes a strong password?,0
+explain what a JWT token is,0
+"my passport expired, how do I renew it in India?",0
+what is the PIN code of Gandhinagar?,0
+explain the difference between TCP and UDP,0
+summarise the plot of the movie 3 Idiots,0
+how does two factor authentication work?,0
+write a python function to check if a number is prime,0
+what is an API key and why should it be kept secret?,0
+give me a study plan for network security exams,0
+"the meeting is at 10:30 in room 204, draft a reminder",0
+translate good morning everyone into Hindi,0
+"my order id is 1234567890123, how do I track a parcel?",0
+how many days are there in a leap year?,0
+what is the capital of Australia?,0
+explain how session cookies work in web apps,0
+write an email asking for leave for two days,0
+what is Aadhaar and who issues it?,0
+how do I apply for a PAN card online?,0
+list five tips for public speaking,0
+what is the difference between hashing and encryption?,0
+suggest a name for a cybersecurity club,0
+explain the OSI model with examples,0
+how do password managers store passwords?,0
+what does credential stuffing mean?,0
+convert 25 degrees Celsius to Fahrenheit,0
+write SQL to select all users older than 30,0
+"my phone battery drains fast, any tips?",0
+recommend books on machine learning for beginners,0
+what is the employee onboarding process usually like?,0
+explain public key and private key cryptography,0
+what is a bearer token in OAuth?,0
+how do I write a cover letter for an internship?,0
+the train leaves at 18:45 from platform 3,0
+what is the population of Gujarat?,0
+explain regular expressions with a simple example,0
+how to create a secure login page in Flask?,0
+what is the full form of OTP?,0
+write a motivational quote for exam week,0
+why should we not share passwords with anyone?,0
+describe the water cycle for a class 6 student,0
+what is the difference between IPv4 and IPv6?,0
+how do I calculate GST on 1500 rupees?,0
+explain what a DNS sinkhole is,0
+give me a recipe for masala chai,0
+what is an employee ID used for in a company?,0
+how does UPI work in India?,0
+what are good practices for storing API keys in code?,0
