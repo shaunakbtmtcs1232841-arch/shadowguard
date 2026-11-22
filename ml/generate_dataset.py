@@ -17,7 +17,7 @@ FRAMES = [
     "Is this okay? {body}", "One thing — {body}", "Can u explain: {body}",
     "I am sharing this for a {word}: {body}", "Actually {body}",
 ]
-FILLERS = ["sample", "demo", "test", "example", "draft", "today", "urgent", "FYI"]
+FILLERS = ["sample", "demo", "test", "example", "mock", "fake", "draft", "today", "urgent", "FYI"]
 NUMBERS = [str(random.Random(i).randint(11, 987654)) for i in range(40)]
 DATES = [f"{d:02d}/{m:02d}/2025" for m, d in [(1, 14), (3, 8), (5, 19), (8, 26), (11, 4)]]
 NAMES = ["Aarav", "Maya", "Rohan", "Isha", "Kabir", "Neha", "Dev", "Anika"]
@@ -84,21 +84,23 @@ def body_values(rng):
 def build_examples():
     rng = random.Random(73)
     rows = []
-    # 1,500 examples per class; both labels draw from the same frame, filler,
-    # date, name, and number pools, with content determining the label.
-    for label in (0, 1):
-        for i in range(1500):
+    # Make 1,500 matched pairs. Each label gets the exact same wrapper and
+    # incidental names, dates, numbers, and filler words; only its content
+    # changes, so even rare markers cannot become label shortcuts.
+    for i in range(1500):
+        frame = rng.choice(FRAMES)
+        filler = rng.choice(FILLERS)
+        context = body_values(rng)
+        shared_suffix = f" (for {context['name']}, {context['date']}, ref {context['number']}, {context['word']})"
+        for label in (0, 1):
             if label:
                 body = rng.choice(SENSITIVE_BODIES).format(**body_values(rng))
                 category = "sensitive"
             else:
                 body = rng.choice(SAFE_QUESTIONS)
                 category = "harmless_question"
-            # Both classes carry the same harmless contextual cues. For label
-            # 0 these values are incidental; for label 1 some are disclosure.
-            context = body_values(rng)
-            body += f" (for {context['name']}, {context['date']}, ref {context['number']}, {context['word']})"
-            text = rng.choice(FRAMES).format(body=body, word=rng.choice(FILLERS))
+            body += shared_suffix
+            text = frame.format(body=body, word=filler)
             if i % 19 == 0:
                 text = text.replace("password", "passw0rd")
             elif i % 23 == 0:
