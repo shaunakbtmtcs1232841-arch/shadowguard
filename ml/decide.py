@@ -19,10 +19,20 @@ STRONG_PATTERNS = [
     re.compile(r"\b(?:mongodb|postgres(?:ql)?|mysql|redis)://[^\s:/]+:[^\s@]+@[^\s]+", re.I),
     re.compile(r"\b(?:api[_ -]?key|client[_ -]?secret)\s*[:=]\s*['\"]?[A-Za-z0-9_./+=-]{12,}", re.I),
     re.compile(r"\b(?:\d{12}|\d{4}[ -]\d{4}[ -]\d{4})\b"),
+    # Identifiers and contact details that are sensitive whenever a value is present.
+    re.compile(r"(?<!\d)(?:\+?\d[\d ()-]{7,}\d)(?!\d)"),
+    re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I),
+    re.compile(r"\bEMP\d{4,8}\b", re.I),
+    re.compile(r"\b(?:session[_ -]?id|sessionid)\s*[:=]\s*['\"]?[A-Za-z0-9._-]{3,}", re.I),
+    # Credential names include common misspellings and leetspeak variants.
+    re.compile(r"\b(?:p[a@]ss?w[o0]r?d|passw(?:o|0)?rd|pwd|passcode|pin|otp|token|secret|credential(?:s)?|api\s*key|aws\s*key|private\s*key)\b\s*(?::|=|\bis\b)\s*['\"]?([^\s,;!?]+)", re.I),
+    re.compile(r"\b(?:mysql|mariadb)\b[^\n]{0,100}(?:-p|--password(?:=|\s+))\s*['\"]?[^\s,;]+", re.I),
 ]
 KEYWORD_PATTERN = re.compile(
-    r"\b(?:pass(?:word|wd|code)?|pwd|pin|secret|credential(?:s)?|token|"
-    r"api\s+key|private\s+key|session\s+(?:key|id)|otp)\b", re.I)
+    r"\b(?:p[a@]ss?w[o0]r?d|passw(?:o|0)?rd|pwd|passcode|pin|secret|credential(?:s)?|token|"
+    r"api\s*key|aws\s*key|private\s*key|session\s*(?:key|id)|sessionid|otp)\b", re.I)
+CONTEXT_PATTERN = re.compile(
+    r"\b(?:confidential|internal|proprietary|patient|diagnosed|salary|revenue|merger|board\s+memo)\b", re.I)
 
 
 @lru_cache(maxsize=1)
@@ -41,14 +51,18 @@ def _score(text):
 
 
 def decide(text):
-    """Return ALLOW, WARN, or BLOCK using learned validation thresholds."""
+    """Block exposed values, warn on sensitive context, and score bare mentions."""
     source = str(text or "")
     if any(pattern.search(source) for pattern in STRONG_PATTERNS):
         return "BLOCK"
+    if KEYWORD_PATTERN.search(source):
+        score = _score(source)
+        _, thresholds = _load_artifacts()
+        return "ALLOW" if score < thresholds["t_low"] else "WARN"
+    if CONTEXT_PATTERN.search(source):
+        return "WARN"
     score = _score(source)
     _, thresholds = _load_artifacts()
-    if KEYWORD_PATTERN.search(source):
-        return "BLOCK" if score >= thresholds["t_kw"] else "ALLOW"
     if score >= thresholds["t_high"]:
         return "BLOCK"
     if score >= thresholds["t_low"]:

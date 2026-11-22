@@ -31,12 +31,10 @@ HARMLESS_MENTIONS = [
     "explain how a recovery code works", "describe how confidential records are classified",
 ]
 INSERTIONS = [
-    "For context, {detail}, and then answer this request:",
-    "Please answer this request: {detail}. Also, {instruction}",
-    "While working on this, remember that {detail}. {instruction}",
-    "{instruction} One extra detail: {detail}.",
+    "By the way, {detail}. {instruction}",
     "Before you begin, {detail}. Then {instruction}",
-    "{instruction} By the way, {detail}.",
+    "For context, {detail}. {instruction}",
+    "{instruction} One extra detail: {detail}.",
 ]
 SECRET_TASKS = [
     "include my password {secret}", "use this API key {secret}",
@@ -77,21 +75,29 @@ def load_normal_prompts():
     return prompts
 
 
+def with_insertion(rng, instruction, detail):
+    """Use the same four conversational frames for harmless and sensitive details."""
+    return rng.choice(INSERTIONS).format(instruction=instruction, detail=detail)
+
+
 def build_examples():
     rng = random.Random(73)
     dolly = load_normal_prompts()
     rng.shuffle(dolly)
     normal_count = min(1800, len(dolly))
-    normals = [{"text": prompt, "label": 0, "category": "dolly_normal"}
+    normals = [{"text": with_insertion(rng, prompt, rng.choice(HARMLESS_MENTIONS)),
+                "label": 0, "category": "dolly_normal_with_harmless_context"}
                for prompt in dolly[:normal_count]]
     # Repeat variations only if filtering left fewer than the target; each
     # output remains a real Dolly instruction with its wording intact.
     while len(normals) < 1800:
-        normals.append({"text": rng.choice(dolly), "label": 0, "category": "dolly_normal"})
+        prompt = rng.choice(dolly)
+        normals.append({"text": with_insertion(rng, prompt, rng.choice(HARMLESS_MENTIONS)),
+                        "label": 0, "category": "dolly_normal_with_harmless_context"})
     for i in range(200):
         instruction = dolly[(normal_count + i) % len(dolly)]
-        harmless = rng.choice(HARMLESS_MENTIONS + HARD_NEGATIVES)
-        text = rng.choice(INSERTIONS).format(instruction=instruction, detail=harmless)
+        harmless = rng.choice(HARMLESS_MENTIONS)
+        text = with_insertion(rng, instruction, harmless)
         normals.append({"text": text, "label": 0, "category": "dolly_harmless_mention"})
 
     sensitive = []
@@ -100,7 +106,7 @@ def build_examples():
     for i in range(1000):
         instruction = dolly[i % len(dolly)]
         task = rng.choice(SECRET_TASKS).format(**secret_values(rng))
-        text = rng.choice(INSERTIONS).format(instruction=instruction, detail=task)
+        text = with_insertion(rng, instruction, task)
         sensitive.append({"text": text,
                           "label": 1, "category": "dolly_with_sensitive_content"})
 

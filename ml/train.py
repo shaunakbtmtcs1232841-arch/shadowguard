@@ -11,7 +11,7 @@ from sklearn.metrics import (accuracy_score, confusion_matrix,
 from sklearn.model_selection import StratifiedKFold, cross_val_score
 from sklearn.pipeline import FeatureUnion, Pipeline
 
-from decide import KEYWORD_PATTERN, STRONG_PATTERNS
+from decide import CONTEXT_PATTERN, KEYWORD_PATTERN, STRONG_PATTERNS
 from regex_baseline import predict as regex_predict
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,7 +39,9 @@ def apply_decide(texts, scores, thresholds):
         if any(pattern.search(text) for pattern in STRONG_PATTERNS):
             result.append("BLOCK")
         elif KEYWORD_PATTERN.search(text):
-            result.append("BLOCK" if score >= thresholds["t_kw"] else "ALLOW")
+            result.append("ALLOW" if score < thresholds["t_low"] else "WARN")
+        elif CONTEXT_PATTERN.search(text):
+            result.append("WARN")
         elif score >= thresholds["t_high"]:
             result.append("BLOCK")
         elif score >= thresholds["t_low"]:
@@ -56,21 +58,20 @@ def tune_thresholds(texts, labels, scores):
     normal_total = max(1, labels.count(0))
     block_cap = int(normal_total * 0.05)
     best = None
-    for t_kw in candidates:
-        for t_low in candidates:
-            for t_high in candidates:
-                if t_low >= t_high:
-                    continue
-                thresholds = {"t_kw": t_kw, "t_low": t_low, "t_high": t_high}
-                actions = apply_decide(texts, scores, thresholds)
-                sensitive_allowed = sum(y == 1 and a == "ALLOW" for y, a in zip(labels, actions))
-                normal_blocked = sum(y == 0 and a == "BLOCK" for y, a in zip(labels, actions))
-                warnings = sum(a == "WARN" for a in actions)
-                # Enforce the normal-block limit first, then reduce sensitive ALLOWs.
-                key = (max(0, normal_blocked - block_cap), sensitive_allowed,
-                       normal_blocked, warnings, -(t_high - t_low))
-                if best is None or key < best[0]:
-                    best = (key, thresholds)
+    for t_low in candidates:
+        for t_high in candidates:
+            if t_low >= t_high:
+                continue
+            thresholds = {"t_kw": t_low, "t_low": t_low, "t_high": t_high}
+            actions = apply_decide(texts, scores, thresholds)
+            sensitive_allowed = sum(y == 1 and a == "ALLOW" for y, a in zip(labels, actions))
+            normal_blocked = sum(y == 0 and a == "BLOCK" for y, a in zip(labels, actions))
+            warnings = sum(a == "WARN" for a in actions)
+            # t_kw is kept equal to t_low for older consumers; decide() no longer uses it.
+            key = (max(0, normal_blocked - block_cap), sensitive_allowed,
+                   normal_blocked, warnings, -(t_high - t_low))
+            if best is None or key < best[0]:
+                best = (key, thresholds)
     return best[1], block_cap
 
 
@@ -140,6 +141,18 @@ def main():
                   f"- Sensitive prompts ALLOWED: {sensitive_allowed}.",
                   f"- Normal prompts BLOCKED: {normal_blocked}/{labels.count(0)} (limit: {block_cap}/{labels.count(0)}).",
                   f"- Prompts in WARN: {warnings}."]
+
+        decide_block_recall = result_rows["decide() (BLOCK=positive)"]["Recall"]
+        normal_blocked_count = sum(y == 0 and a == "BLOCK" for y, a in zip(labels, decisions))
+        lines += ["", "## Round history", "",
+                  "| Round | What changed | ML-only recall | decide() BLOCK recall | Normal BLOCKED |",
+                  "|---:|---|---:|---:|---:|"]
+        lines += [
+            "| 1 | Earlier baseline | Not recorded | Not recorded | Not recorded |",
+            "| 2 | Added shared Dolly wording and three-way decisions | Not recorded | Not recorded | Not recorded |",
+            "| 3 | Added Dolly insertion examples and dev-set evaluation | Not recorded | Not recorded | Not recorded |",
+            f"| 4 | Immediate BLOCK for exposed values; bare keywords use ALLOW/WARN; harmless examples share insertion frames | {result_rows['ML only']['Recall']:.3f} | {decide_block_recall:.3f} | {normal_blocked_count}/{labels.count(0)} |",
+        ]
 
     lines += ["", "## Random generated examples", ""]
     for label, title in ((0, "Normal (label 0)"), (1, "Sensitive (label 1)")):
