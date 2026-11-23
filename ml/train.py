@@ -11,7 +11,7 @@ from sklearn.metrics import (accuracy_score, confusion_matrix,
 from sklearn.model_selection import StratifiedKFold, cross_val_score
 from sklearn.pipeline import FeatureUnion, Pipeline
 
-from decide import CONTEXT_PATTERN, KEYWORD_PATTERN, STRONG_PATTERNS
+from decide import CONTEXT_PATTERN, KEYWORD_PATTERN, STRONG_PATTERNS, regex_value_hit
 from regex_baseline import predict as regex_predict
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +36,7 @@ def metric_row(actual, predicted):
 def apply_decide(texts, scores, thresholds):
     result = []
     for text, score in zip(texts, scores):
-        if any(pattern.search(text) for pattern in STRONG_PATTERNS):
+        if regex_value_hit(text) or any(pattern.search(text) for pattern in STRONG_PATTERNS):
             result.append("BLOCK")
         elif KEYWORD_PATTERN.search(text):
             result.append("ALLOW" if score < thresholds["t_low"] else "WARN")
@@ -202,6 +202,13 @@ def main():
         else:
             errors.extend(f"- Row {i + 2}: actual {y}, predicted {p}: {texts[i]}" for i, y, p in wrong)
         errors.append("")
+    errors += ["## Regex value hits that decide() does not BLOCK", ""]
+    value_misses = [i for i, text in enumerate(texts)
+                    if regex_value_hit(text) and decisions[i] != "BLOCK"]
+    if value_misses:
+        errors.extend(f"- Row {i + 2}: {texts[i]}" for i in value_misses)
+    else:
+        errors.append("No rows: every regex baseline hit with an actual value is BLOCKed by decide().")
     (ROOT / "tests" / "ml_errors.md").write_text("\n".join(errors), encoding="utf-8")
 
 

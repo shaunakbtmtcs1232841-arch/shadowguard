@@ -29,3 +29,22 @@ The decision logic returns `BLOCK` for strong formats such as API and AWS keys, 
 ## Why combine rules and ML?
 
 The regex rules are easy to explain and are strong for known formats such as employee IDs and email addresses. The model can learn patterns and wording that were not written as explicit rules. The hybrid flags if either method detects a prompt, favoring coverage while the report makes the extra false positives visible. This is a student-project demonstration trained on synthetic examples; it should not be treated as proof of production accuracy.
+# Local LLM review for uncertain prompts
+
+The local LLM is used only when the fast rules and classifier leave a prompt
+uncertain. Clear credential values are handled by regex, while ordinary
+classification stays with the existing local classifier. The LLM is a second
+opinion for WARN decisions, not the first step for every prompt.
+
+An early one-line prompt to the LLM marked a harmless poem as SENSITIVE. Adding
+clear definitions of SENSITIVE and SAFE plus a few-shot set of examples fixed
+that behavior in manual checks: the examples distinguish revealing a password
+from asking how password hashing works, and include a harmless creative-writing
+example.
+
+Prompt injection risk is reduced by using a fixed system instruction, placing
+the user text inside delimiters, removing any copies of those delimiters from
+the user text before insertion, and asking for a one-word answer. Regex checks
+run first so known exposed values do not depend on the model. If the LLM refuses,
+times out, returns an unclear response, or otherwise fails to classify, its
+result is UNKNOWN; UNKNOWN always becomes WARN and never ALLOW.

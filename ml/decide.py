@@ -4,6 +4,8 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+from regex_baseline import predict as regex_predict
+
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = ROOT / "ml" / "model.joblib"
 THRESHOLD_PATH = ROOT / "ml" / "thresholds.json"
@@ -34,6 +36,24 @@ KEYWORD_PATTERN = re.compile(
 CONTEXT_PATTERN = re.compile(
     r"\b(?:confidential|internal|proprietary|patient|diagnosed|salary|revenue|merger|board\s+memo)\b", re.I)
 
+# Regex hits that represent a value rather than a bare security-topic mention.
+VALUE_PATTERNS = [
+    *STRONG_PATTERNS,
+    re.compile(r"\b(?:user(?:name)?|login)\s*[:=]\s*[^\s,;]+[\s,;]+(?:password|passwd|pwd)\s*[:=]\s*[^\s,;]+", re.I),
+    re.compile(r"\b(?:p[a@]ss?w[o0]r?d|passw(?:o|0)?rd|pwd|passcode|pin|otp|token|secret|credential(?:s)?|api\s*key|private\s*key)\b\s*(?::|=|\bis\b)\s*['\"]?[^\s,;!?]+", re.I),
+    re.compile(r"\b(?:session[_ -]?id|sessionid)\s*[:=]\s*['\"]?[A-Za-z0-9._-]{3,}", re.I),
+    re.compile(r"\bEMP\d{4,8}\b", re.I),
+    re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I),
+    re.compile(r"(?<!\d)(?:\+?\d[\d ()-]{7,}\d)(?!\d)"),
+    re.compile(r"\b(?:mysql|mariadb)\b[^\n]{0,100}(?:-p|--password(?:=|\s+))\s*['\"]?[^\s,;]+", re.I),
+]
+
+
+def regex_value_hit(text):
+    """Return true only when the regex baseline hit is accompanied by a value."""
+    source = str(text or "")
+    return bool(regex_predict(source) and any(pattern.search(source) for pattern in VALUE_PATTERNS))
+
 
 @lru_cache(maxsize=1)
 def _load_artifacts():
@@ -53,7 +73,7 @@ def _score(text):
 def decide(text):
     """Block exposed values, warn on sensitive context, and score bare mentions."""
     source = str(text or "")
-    if any(pattern.search(source) for pattern in STRONG_PATTERNS):
+    if regex_value_hit(source):
         return "BLOCK"
     if KEYWORD_PATTERN.search(source):
         score = _score(source)
