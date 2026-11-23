@@ -4,7 +4,8 @@
   "version": "1.0.0",
   "description": "Stops sensitive information from being sent to approved AI sites.",
   "permissions": ["storage"],
-  "host_permissions": ["https://claude.ai/*", "https://anthropic.com/*", "https://*.anthropic.com/*"],
+  "host_permissions": ["http://192.168.50.1:5000/*", "https://claude.ai/*", "https://anthropic.com/*", "https://*.anthropic.com/*"],
+  "background": {"scripts": ["background.js"]},
   "content_scripts": [{
     "matches": ["https://claude.ai/*", "https://*.claude.ai/*", "https://anthropic.com/*", "https://*.anthropic.com/*"],
     "js": ["rules.js", "content.js"],

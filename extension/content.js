@@ -5,6 +5,8 @@
   if (!rules) return;
   // Set to true while troubleshooting browser event handling.
   const DEBUG_EVENTS = false;
+  let pending = false;
+  let replaying = false;
 
   function editorFrom(target) {
     const element = target && target.nodeType === 1 ? target : target && target.parentElement;
@@ -40,8 +42,88 @@
     event.preventDefault();
     event.stopImmediatePropagation();
     showWarning(findings);
-    browser.storage.local.get({ blockedAttempts: 0 }).then(data => browser.storage.local.set({ blockedAttempts: data.blockedAttempts + 1 })).catch(() => {});
+    browser.storage.local.get({ blockedAttempts: 0, decisions: { ALLOW: 0, WARN: 0, BLOCK: 0 } }).then(data => {
+      data.decisions.BLOCK++;
+      return browser.storage.local.set({ blockedAttempts: data.blockedAttempts + 1, decisions: data.decisions });
+    }).catch(() => {});
     return true;
+  }
+
+  function siteName() { return location.hostname; }
+
+  function gatewayCheck(text) {
+    return browser.runtime.sendMessage({ type: "check-prompt", text: text, site: siteName() });
+  }
+
+  function showGatewayBlock(result) {
+    let banner = document.getElementById("shadowguard-prompt-warning");
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "shadowguard-prompt-warning";
+      Object.assign(banner.style, { position: "fixed", top: "12px", left: "50%", transform: "translateX(-50%)", zIndex: "2147483647", maxWidth: "min(700px, 90vw)", padding: "14px 18px", border: "2px solid #991b1b", borderRadius: "8px", background: "#fee2e2", color: "#7f1d1d", font: "600 14px/1.45 sans-serif", boxShadow: "0 4px 18px #0004" });
+      (document.body || document.documentElement).appendChild(banner);
+    }
+    banner.textContent = "ShadowGuard stopped this prompt (" + (result.layer || "gateway") + "): " + (result.reason || "Sensitive content detected");
+    browser.storage.local.get({ decisions: { ALLOW: 0, WARN: 0, BLOCK: 0 } }).then(data => {
+      const counts = data.decisions; counts.BLOCK++;
+      return browser.storage.local.set({ decisions: counts });
+    }).catch(() => {});
+  }
+
+  function warningChoice(result, onSend) {
+    const box = document.createElement("div");
+    box.setAttribute("role", "dialog");
+    Object.assign(box.style, { position: "fixed", top: "12px", left: "50%", transform: "translateX(-50%)", zIndex: "2147483647", maxWidth: "min(700px, 90vw)", padding: "14px 18px", border: "2px solid #b45309", borderRadius: "8px", background: "#fffbeb", color: "#78350f", font: "600 14px/1.45 sans-serif", boxShadow: "0 4px 18px #0004" });
+    const label = document.createElement("span");
+    label.textContent = "This prompt may contain sensitive information. ";
+    const send = document.createElement("button"); send.textContent = "Send anyway";
+    const cancel = document.createElement("button"); cancel.textContent = "Cancel";
+    box.append(label, send, document.createTextNode(" "), cancel);
+    (document.body || document.documentElement).appendChild(box);
+    send.addEventListener("click", () => { box.remove(); onSend(); });
+    cancel.addEventListener("click", () => box.remove());
+    browser.storage.local.get({ decisions: { ALLOW: 0, WARN: 0, BLOCK: 0 } }).then(data => {
+      const counts = data.decisions; counts.WARN++;
+      return browser.storage.local.set({ decisions: counts });
+    }).catch(() => {});
+  }
+
+  function recordAllow() {
+    browser.storage.local.get({ decisions: { ALLOW: 0, WARN: 0, BLOCK: 0 } }).then(data => {
+      const counts = data.decisions; counts.ALLOW++;
+      return browser.storage.local.set({ decisions: counts });
+    }).catch(() => {});
+  }
+
+  function proceed(button, editor, keyEvent) {
+    replaying = true;
+    setTimeout(() => { replaying = false; }, 1000);
+    if (keyEvent && editor && editor.form && editor.form.requestSubmit) editor.form.requestSubmit();
+    else if (button) button.click();
+    else if (editor && editor.form && editor.form.requestSubmit) editor.form.requestSubmit();
+  }
+
+  function gate(event, button, editor, text, keyEvent) {
+    if (replaying) { replaying = false; return; }
+    if (pending) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    const findings = rules.scanText(text);
+    if (findings.length) { block(event, text); return; }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    pending = true;
+    const note = document.createElement("div");
+    note.textContent = "Checking with ShadowGuard…";
+    Object.assign(note.style, { position: "fixed", top: "8px", right: "8px", zIndex: "2147483647", padding: "6px 10px", background: "#e0f2fe", borderRadius: "6px", font: "13px sans-serif" });
+    (document.body || document.documentElement).appendChild(note);
+    gatewayCheck(text).then(result => {
+      note.remove(); pending = false;
+      if (result.decision === "ALLOW") { recordAllow(); proceed(button, editor, keyEvent); }
+      else if (result.decision === "BLOCK") showGatewayBlock(result);
+      else warningChoice(result, () => proceed(button, editor, keyEvent));
+    }).catch(() => {
+      note.remove(); pending = false;
+      warningChoice({ decision: "WARN" }, () => proceed(button, editor, keyEvent));
+    });
   }
 
   function debugEvent(event, button, decision) {
@@ -61,6 +143,7 @@
   }
 
   function checkSend(event) {
+    if (replaying) { replaying = false; return; }
     const target = event.target && event.target.nodeType === 1 ? event.target : event.target && event.target.parentElement;
     if (!target) return;
     // Always resolve nested icon/span targets to their actual button first.
@@ -78,20 +161,14 @@
     }
     const editor = composer ? composer.editor : button.closest("form") && button.closest("form").querySelector("textarea, [contenteditable='true'], [role='textbox']");
     const text = editorFrom(editor) ? editorText(editor) : "";
-    const findings = rules.scanText(text);
-    debugEvent(event, button, findings.length ? "blocked" : "allowed");
-    if (findings.length) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      showWarning(findings);
-      browser.storage.local.get({ blockedAttempts: 0 }).then(data => browser.storage.local.set({ blockedAttempts: data.blockedAttempts + 1 })).catch(() => {});
-    }
+    debugEvent(event, button, "gateway check");
+    gate(event, button, editor, text, false);
   }
 
   document.addEventListener("keydown", event => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
     const editor = editorFrom(event.target);
-    if (editor) block(event, editorText(editor));
+    if (editor) gate(event, null, editor, editorText(editor), true);
   }, true);
 
   // Register at document scope during document_start so the guard runs before
@@ -117,6 +194,12 @@
     const editor = editorFrom(event.target);
     if (!editor) return;
     const pasted = event.clipboardData && event.clipboardData.getData("text/plain");
-    if (pasted) block(event, pasted);
+    if (pasted) {
+      if (block(event, pasted)) return;
+      gatewayCheck(pasted).then(result => {
+        if (result.decision === "BLOCK") showGatewayBlock(result);
+        else if (result.decision === "WARN") warningChoice(result, () => {});
+      }).catch(() => warningChoice({ decision: "WARN" }, () => {}));
+    }
   }, true);
 })();
