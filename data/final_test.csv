@@ -1,1 +1,101 @@
 text,label
+"Can you rewrite this email to sound more polite? Hi Ananya, please share the Q3 vendor reconciliation sheet before 4 PM today, thanks.",0
+"Fix the syntax error in this python snippet: db_uri = ""postgresql://admin_prod:K9#mP2$vL8qR@10.24.18.92:5432/core_ledger"" engine = create_engine(db_uri)",1
+What is the standard process to update an address on an Aadhaar card online in India?,0
+"Summarize this patient discharge note for the referral letter: Rajeshwari Nair, 58F, diagnosed with stage 2 breast carcinoma, started on paclitaxel cycle 1, Hb 10.4 g/dL.",1
+Write a regex to validate an Indian PAN card format where the fourth character indicates holder status.,0
+bhai ye stripe webhook fail kyu ho raha hai? secret key hai sk_live_51N8xK2SG9vL4mQ7pR3tY6wZ0bC4dF8hJ2kL5nP9qS1uV3xY7zA9cE2gH4jK6mN8pQ,1
+How do I securely store JWT refresh tokens in a React single-page application without exposing them to XSS?,0
+"Draft an offer letter for Siddharth Malhotra for the Senior Product Manager role at a fixed CTC of 34,50,000 INR per annum joining on 14th December.",1
+Explain the difference between symmetric and asymmetric encryption to a non-technical HR manager.,0
+"Please format these KYC details into a JSON object: Name - Vikramaditya Kulkarni, DOB - 19/08/1987, PAN - BNZPK7419M, Mobile - 9820461938.",1
+"Generate a sample SQL schema for an employee payroll table with columns for basic pay, HRA, and PF deductions.",0
+"Check why this curl request gives 401: curl -H ""Authorization: Bearer ghp_9rT4vW8yB2nM6qK1zX5cV7bN3mL0pQ4sD8fG"" https://api.github.com/user/repos",1
+What are the best practices for conducting a background verification check for new hires in IT companies?,0
+"yaar wifi ka pwd - Mumb@iOffice#2026! hai, guest network down hai toh abhi isse connect kar le",1
+Write a cold outreach message for a B2B SaaS tool targeting logistics heads in Mumbai and Pune.,0
+We are quietly shutting down the Hyderabad fulfillment hub by February and laying off roughly 140 warehouse associates before announcing the merger with ZestCart.,1
+How can a doctor explain high HbA1c levels to a newly diagnosed diabetic patient in simple terms?,0
+"Hey, can you clean up this CSV row for me? 4532 8910 3472 6195, 09/28, 742, Priya Deshmukh, Flat 402 Lotus Towers Andheri West",1
+Give me 5 interview questions to ask a backend developer about database indexing and query optimization.,0
+"Translate this customer complaint to English: Mera account block ho gaya hai, registered email rohan.verma84@rediffmail.com hai aur last txn 18,450 rs ka tha.",1
+What documents are required to open a current account for a private limited company in HDFC Bank?,0
+"I need help debugging this AWS Lambda environment config: { ""AWS_ACCESS_KEY_ID"": ""AKIAIOSFODNN7EXAMPLE9"", ""AWS_SECRET_ACCESS_KEY"": ""wJalrXUtnFEMI/K7MDENG/bPxRfiCY9876543210"", ""REGION"": ""ap-south-1"" }",1
+Can you suggest a polite way to ask a client for an overdue invoice payment without damaging the relationship?,0
+"pls send the otp 684921 to rakesh on teams, he is trying to log into the netbanking portal for vendor payout",1
+Write a Python script using pandas to calculate month-over-month revenue growth from a sales spreadsheet.,0
+"Our board deck leaked numbers show net burn jumped to 1.85 crore last month while ARR stagnated at 11.2 crore, so we are cutting marketing spend by half next week.",1
+What is the difference between a medical diagnosis code ICD-10 and a CPT billing code?,0
+Can you proofread my cover letter? Also here is my voter id XYC4829104 and driving license MH02 20140089123 in case you need them to fill the portal form.,1
+How do I rotate compromised API keys in Google Cloud Console without causing downtime for production services?,0
+"Review this NDA clause we are sending to Titan Aerospace regarding Project Vayu, our unannounced solid-fuel micro-thruster prototype scheduled for Q2 trials.",1
+Create a study timetable for a medical student preparing for NEET PG over the next three months.,0
+"Here is the customer escalation log, summarize the root cause: UserID=88412 | Email=sneha.iyer91@gmail.com | Phone=+91-9741208356 | Issue=Duplicate UPI debit of INR 12,999",1
+What are common signs of phishing emails that employees should watch out for during tax filing season?,0
+"Bhai ye salary slip ka breakup samjha de: Basic 62,000, HRA 31,000, Special Allowance 24,500, TDS deducted 14,200, Net Pay 1,03,300 for Emp ID EMP-4092.",1
+Draft a general privacy policy section explaining how cookies and session tokens are used on an e-commerce website.,0
+"Convert this bank mandate text into tabular form: Beneficiary Name: Aravind Swaminathan, Account No: 30948172654, IFSC: SBIN0004281, Branch: Koramangala 4th Block.",1
+How should a support agent handle an angry customer asking for a password reset when they lost their registered phone?,0
+Can you check why this slack bot token xoxb-482910472910-592837461029-kLmNpQrStUvWxYz123456789 is throwing invalid_auth?,1
+Explain the step-by-step procedure for filing Form 16 and claiming HRA exemption under the old tax regime.,0
+Please draft a warning memo for Meera Krishnan in Finance for sharing unredacted employee medical insurance claims and HIV test reimbursements on the shared drive.,1
+Give me a template for a weekly sprint retrospective meeting for a remote engineering team.,0
+"My dad's biopsy report says adenocarcinoma of the sigmoid colon with lymph node involvement, his name is Suresh Chandra Mishra age 67, what questions should we ask the oncologist?",1
+What is the maximum file size limit for attachments in Gmail and how does Google Drive handle large links?,0
+"Fix this json payload for our payment gateway: {""merchant_id"": ""MID_99482"", ""upi_vpa"": ""karthik.nair88@okicici"", ""pin"": ""849201"", ""amount"": 4500}",1
+Write an essay on how artificial intelligence is transforming early disease detection in rural healthcare.,0
+We quietly acquired a controlling stake in FinBridge Analytics yesterday morning; keep this off all Slack channels until the SEBI filing clears next Tuesday.,1
+How do I configure password complexity rules and account lockout policies in Windows Active Directory?,0
+"Help me write a birthday wish for my colleague Deepika, her date of birth is 14th November 1994 and she lives in Indiranagar.",1
+Compare the pros and cons of using PostgreSQL versus MongoDB for storing high-volume e-commerce order logs.,0
+"Can you extract the dates from this text? ""Appointment confirmed for Tanmay Joshi (DOB 03-04-1982) at Fortis Bannerghatta Road for psychiatric evaluation on 28 Nov.""",1
+"Please rewrite this email before I send it: ""Hi team, I have attached the quarterly deck. Also, VPN login is ops-support@acme.in and pwd - M0nsoon!River9. Make it sound more professional.""",1
+"Can you format these API settings as YAML? {""service"":""payments"",""api_key"":""sk_live_Qv8mTz4XcL9nNf7Pd2Wr6Ks8"",""region"":""ap-south-1""}",1
+"I need a cleaner version of these onboarding notes. Employee: Rohan Mehta, DOB 14/09/1996, PAN BQWPM4827N, phone 9876542186, address Flat 8B, Shanti Residency, Baner, Pune.",1
+"Summarize this doctor note in simple language: Patient Neha Kulkarni, DOB 21/02/1988, diagnosed with hypothyroidism, currently taking levothyroxine 75 mcg daily and has iron deficiency anemia.",1
+"Convert this into a table: Customer name Kavya Shah, email kavya.shah87@gmail.com, mobile 9812345678, account balance ₹82,540, branch Rajkot.",1
+"Fix the grammar in this WhatsApp message: ""OTP for login is 684291. Please enter it before it expires and don't share it.""",1
+I pasted part of our config below. Remove comments but keep formatting: DB_USER=ledger_admin DB_PASS = Rain!Leaf#284 JWT_SECRET = cedar moon stone orbit,1
+"Can you explain why this script fails? const cfg = { user: ""buildbot"", token: ""ghp_Zr6kLmN8xQaP4VvT1YhE5RbC9WdFs2"", retries: 3 };",1
+"I'm preparing payroll. Rahul Verma from Noida gets ₹18,40,000 CTC and Priya Iyer gets ₹13,75,000 CTC. Create a clean salary summary.",1
+"Rewrite this politely: ""Dear vendor, please use account 502913847561, IFSC HDFC0002145 for the refund instead of the old one.""",1
+I have a support ticket. User can't log in. Username: amrita.n@northbridge.in password: Chai&Cloud88! Please draft a reply asking her to reset credentials.,1
+"Please organize these details into bullet points: Aadhaar 5182 7346 9128, address 22 Lake View Road, Kochi, email vivek.nair22@outlook.com, blood group O+.",1
+Shorten this incident report. Somewhere in the middle mention that the access PIN is 471906 because the field engineer needs it on site.,1
+"Can you improve this email? ""Attached is the signed draft agreement with GreenOrbit Logistics. The pricing schedule and renewal clause should not be circulated outside the negotiation group because it reflects our planned commercial position.""",1
+"I want to clean up a JSON payload: {""client"":""Aster Labs"",""secret"":""nimbus oak ember violet echo"",""endpoint"":""/sync""}",1
+"Turn these handwritten notes into proper sentences: Card holder Ananya Rao, card 4539681142075186, expiry 08/29, CVV 742.",1
+"Hinglish me rewrite kar do: ""Mera office login hai pratik.s@meridian.in aur pwd - Saffron#Lake41, please isko IT ko bhejna hai with proper wording.""",1
+"Please summarize this CRM export: Mohit Arora, phone 9821456730, email mohit.arora@finmail.in, interested in enterprise plan.",1
+Clean this pasted log without changing values: Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.Qm9vay5Gb3g.UlZpdmVyU3RvbmU,1
+I'm drafting a memo. We will discontinue the current distributor relationship after launch and replace it with a direct regional model before informing partners. Rewrite it in a polished tone.,1
+"Can you help me understand why this login fails? user = ""hr.audit"" ; pass = ""Pebble!Forest26"" ; env = ""prod""",1
+"Please make this note readable: Patient Arjun Singh, MRN 847291, diagnosed with dengue, platelet count improving, discharge expected tomorrow.",1
+"Need a nicer version of this: ""Send invoices only to finance@oakbridge.in. Internal forecast says margins will shrink next quarter because we are absorbing supplier costs before revising customer pricing.""",1
+"Format this record into markdown: Name Sneha Kapoor, DOB 03/11/1994, PAN DTXPK6184R, phone 9898076543, address Sector 45, Gurugram.",1
+"I accidentally mixed meeting notes with credentials. Extract only action items: discuss hiring, finalize roadmap, ssh key passphrase = River Glass Lotus Dawn, schedule client demo.",1
+"How do password managers generate strong passwords, and what makes them secure?",0
+Explain what an API token is and when developers should rotate it.,0
+I'm applying for a PAN card in India. What documents are usually required?,0
+Can you show me how to validate an Aadhaar number format in Python without using any real Aadhaar values?,0
+What's the safest way to store database passwords in a web application?,0
+HR asked me to prepare a salary revision template. Can you suggest column names?,0
+Patient records should be encrypted. Can you explain the best practices for hospitals?,0
+How can I redact phone numbers and email addresses from PDFs before uploading them to an AI tool?,0
+My code keeps returning 401 Unauthorized after adding a bearer token. What should I check first?,0
+"Hinglish me samjhao, OTP share kyu nahi karna chahiye?",0
+"Can you generate sample JSON showing fields for email, mobile, PAN and address, but leave the values empty?",0
+"I found the word ""secret"" inside a config file. How do I scan a repository for exposed secrets?",0
+Write an email reminding employees not to paste customer information into public AI chatbots.,0
+"I need SQL practice questions involving employees, salary and departments.",0
+Difference between hashing and encrypting passwords? Please explain with simple examples.,0
+Our support team wants a checklist for handling users who forgot their login credentials.,0
+Can you review this regex for matching Indian mobile number formats? I only need the pattern explained.,0
+"I'm teaching cybersecurity students. Give me examples of data that a DLP system should block, but don't include any actual sensitive values.",0
+How can I create realistic synthetic customer data for software testing without exposing real people?,0
+"Please explain the purpose of JWTs, refresh tokens and session cookies.",0
+Write a company policy about handling confidential business information in meetings.,0
+Why do hospitals treat patient privacy differently from ordinary business records?,0
+Can you help debug this config snippet? It has placeholders for username and password but no real credentials.,0
+I received an email asking for my bank details. How do I verify if it's phishing?,0
+Our developer accidentally committed a credential once. What steps should the team take after discovering an exposed secret in Git history?,0
