@@ -16,13 +16,21 @@ const sensitive = [
   ["Aadhaar 2345 6789 0123", "Aadhaar"],
   ["PAN ABCDE1234F", "PAN"],
   ["Call +91 9876543210", "mobile"],
-  ["Contact alex@example.com", "email"]
+  ["Contact alex@example.com", "email"],
+  ["Call +91 98765 43210", "mobile"],
+  ["Call 98765-43210", "mobile"],
+  ["The OTP is 482913", "OTP value"],
+  ["One time password: 482913", "OTP value"],
+  ["pass=welcome7", "credential value"],
+  ["pwd: spring!2025", "credential value"],
+  ["password Spring!2025", "credential value"],
+  ["The secret key used for signing is signKey#2025", "signing secret"]
 ];
 for (const [text, expected] of sensitive) {
   assert.ok(hasType(text, expected), `Expected ${JSON.stringify(text)} to match ${expected}`);
   for (const finding of scanText(text)) assert.equal(typeof finding.masked_value, "string");
 }
-for (const text of ["write a poem about the sea", "Explain how photosynthesis works", "Plan a weekend trip to Jaipur", "What is the capital of France?", "my passport expired", "how do I reset my email account"]) assert.deepEqual(scanText(text), [], `Expected ordinary prompt to pass: ${text}`);
+for (const text of ["write a poem about the sea", "Explain how photosynthesis works", "Plan a weekend trip to Jaipur", "What is the capital of France?", "my passport expired", "how do I reset my email account", "what makes a strong password?"]) assert.deepEqual(scanText(text), [], `Expected ordinary prompt to pass: ${text}`);
 for (const text of ["my passqword is Test@123", "p@ssw0rd: abc", "pass word = x", "pwd: Hello@2024"]) {
   assert.ok(scanText(text).length > 0, `Expected sensitive prompt to be blocked: ${text}`);
 }

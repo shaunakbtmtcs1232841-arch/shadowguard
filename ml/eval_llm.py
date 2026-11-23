@@ -1,4 +1,5 @@
 """Compare regex, Ollama, and hybrid decisions on the development prompts."""
+import argparse
 from pathlib import Path
 
 import pandas as pd
@@ -25,6 +26,13 @@ def action_for_judgment(label):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", default=None,
+                        help="Ollama model name (default: MODEL in llm_judge.py)")
+    args = parser.parse_args()
+    from llm_judge import MODEL
+    model_name = args.model or MODEL
+
     frame = pd.read_csv(ROOT / "data" / "dev_test.csv")
     if not {"text", "label"}.issubset(frame.columns):
         raise ValueError("data/dev_test.csv must have text,label columns")
@@ -35,8 +43,8 @@ def main():
     labels = frame.label.astype(int).tolist()
 
     # Load the local model before timed evaluation; this result is excluded.
-    warmup_label, warmup_seconds, _ = classify_with_raw("Write a short story about a cat.")
-    llm_answers = [classify_with_raw(text) for text in texts]
+    warmup_label, warmup_seconds, _ = classify_with_raw("Write a short story about a cat.", model_name)
+    llm_answers = [classify_with_raw(text, model_name) for text in texts]
     judgments = [item[0] for item in llm_answers]
     seconds = [item[1] for item in llm_answers]
     raw_answers = [item[2] for item in llm_answers]
@@ -53,7 +61,7 @@ def main():
                "P1 (regex value then LLM)": p1_actions,
                "P2 (decide; LLM only on WARN)": p2_actions}
 
-    lines = ["# Local LLM evaluation", "",
+    lines = [f"# Local LLM evaluation: {model_name}", "",
              f"Development prompts: {len(texts)}. Warm-up result: {warmup_label} ({warmup_seconds:.3f} s; excluded from timing).",
              f"Evaluation LLM calls: {len(texts)} (one response reused across LLM-only, P1, and P2).",
              f"UNKNOWN answers: {sum(label == 'UNKNOWN' for label in judgments)}.",

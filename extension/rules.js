@@ -16,8 +16,11 @@
       { type: "employee ID", regex: /\bEMP\d{4,6}\b/gi },
       { type: "Aadhaar number", regex: /\b(?:\d{12}|\d{4}[- ]\d{4}[- ]\d{4})\b/g },
       { type: "PAN number", regex: /\b[A-Z]{5}\d{4}[A-Z]\b/gi },
-      { type: "Indian mobile number", regex: /(?<!\d)(?:\+91[- ]?|0)?[6-9]\d{9}(?!\d)/g },
-      { type: "email address", regex: /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi }
+      { type: "Indian mobile number", regex: /(?<!\d)(?:\+91[ -]?)?[6-9]\d{4}[ -]?\d{5}(?!\d)/g },
+      { type: "email address", regex: /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi },
+      { type: "OTP value", regex: /\b(?:otp|one[ -]+time[ -]+password)\b[\s\S]{0,30}\b\d{4,8}\b|\b\d{4,8}\b[\s\S]{0,30}\b(?:otp|one[ -]+time[ -]+password)\b/gi },
+      { type: "credential value", regex: /\b(?:password|passwd|pass|pwd)\b\s*(?:[:=]\s*|\s+)(?=[^\s,;!?]{6,}(?:[\s,;!?]|$))(?=[^\s,;!?]*[\d\W])[^\s,;!?]{6,}/gi },
+      { type: "signing secret", regex: /\bsecret\s+key\b[\s\S]{0,50}?\bis\s+[^\s,;!?]{6,}/gi }
     ]
   };
 
@@ -94,7 +97,9 @@
         findings.push({ type: type, masked_value: mask(value) });
       }
     }
-    keywordFindings(source, add);
+    // Bare keyword questions are topic mentions; structured value patterns below
+    // still detect an exposed value even when the prompt ends with a question.
+    if (!source.trim().endsWith("?")) keywordFindings(source, add);
     // Mixed-case, digit, and symbol tokens are suspicious even without a
     // nearby keyword; nearby credential words make their context clearer.
     const valuePattern = /[^\s,;]+/g;

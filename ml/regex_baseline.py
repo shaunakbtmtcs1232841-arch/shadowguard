@@ -12,8 +12,11 @@ PATTERNS = [
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"),
     re.compile(r"\bEMP\d{4,6}\b", re.I), re.compile(r"\b(?:\d{12}|\d{4}[- ]\d{4}[- ]\d{4})\b"),
     re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b", re.I),
-    re.compile(r"(?<!\d)(?:\+91[- ]?|0)?[6-9]\d{9}(?!\d)"),
+    re.compile(r"(?<!\d)(?:\+91[ -]?)?[6-9]\d{4}[ -]?\d{5}(?!\d)"),
     re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I),
+    re.compile(r"\b(?:otp|one[ -]+time[ -]+password)\b[\s\S]{0,30}\b\d{4,8}\b|\b\d{4,8}\b[\s\S]{0,30}\b(?:otp|one[ -]+time[ -]+password)\b", re.I),
+    re.compile(r"\b(?:password|passwd|pass|pwd)\b\s*(?:[:=]\s*|\s+)(?=[^\s,;!?]{6,}(?:[\s,;!?]|$))(?=[^\s,;!?]*[\d\W])[^\s,;!?]{6,}", re.I),
+    re.compile(r"\bsecret\s+key\b[\s\S]{0,50}?\bis\s+[^\s,;!?]{6,}", re.I),
 ]
 
 
@@ -43,6 +46,7 @@ def predict(text):
     source = str(text or "")
     words = list(re.finditer(r"[A-Za-z0-9@$]+", source))
     normalized_keywords = [normalize_word(word) for word in KEYWORDS]
+    keyword_hit = False
     for start in range(len(words)):
         candidate = ""
         for end in range(start, min(len(words), start + 16)):
@@ -52,11 +56,13 @@ def predict(text):
             normalized = normalize_word(candidate)
             for keyword in normalized_keywords:
                 if normalized == keyword or (len(keyword) >= 6 and edit_distance_at_most_one(normalized, keyword)):
-                    return 1
+                    keyword_hit = True
     for match in re.finditer(r"[^\s,;]+", source):
         value = re.sub(r"^[([{]+|[)\]}.,!?]+$", "", match.group())
         if len(value) >= 8 and re.search(r"[A-Z]", value) and re.search(r"[a-z]", value) and re.search(r"\d", value) and re.search(r"[^A-Za-z0-9]", value):
             return 1
     if any(pattern.search(source) for pattern in PATTERNS):
+        return 1
+    if keyword_hit and not source.rstrip().endswith("?"):
         return 1
     return 0

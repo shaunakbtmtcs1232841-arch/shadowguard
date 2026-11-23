@@ -48,3 +48,19 @@ the user text before insertion, and asking for a one-word answer. Regex checks
 run first so known exposed values do not depend on the model. If the LLM refuses,
 times out, returns an unclear response, or otherwise fails to classify, its
 result is UNKNOWN; UNKNOWN always becomes WARN and never ALLOW.
+
+## Round 6 error analysis
+
+Two LLM failure patterns guided this update. Refusal-style or misspelled
+responses such as `SENITIVE` now fail closed: answers beginning with `SEN` or
+containing refusal or sensitive-data terms become SENSITIVE, while other
+unrecognized responses remain UNKNOWN. Topic questions were sometimes treated
+as disclosures, so the system instruction now emphasizes whether text contains
+actual values rather than merely mentioning a topic, with additional SAFE
+examples for authentication and identity questions.
+
+The shared Python and extension regex rules now cover AWS access keys, Indian
+mobile numbers with optional separators, OTPs near 4–8 digit values, credential
+values after `pass`, `pwd`, or `password` without requiring “is”, and signing
+secrets introduced by “secret key”. A bare strong-password question is kept
+unflagged.
