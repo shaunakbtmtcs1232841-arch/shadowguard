@@ -43,6 +43,13 @@ Ollama model used by `ml/llm_judge.py` for judge decisions. The API itself uses
 only Python's standard library for HTTP and JSON; it imports the existing
 ShadowGuard pipeline and database modules.
 
+## Cold start
+
+Before the API accepts requests, it calls `llm_judge.classify("hello")` once
+and prints how long the warm-up took. This loads the model into Ollama's memory,
+so the first real prompt does not have to wait for model loading. After a reboot,
+the model starts cold again; the warm-up can take longer than later calls.
+
 To allow LAN clients through the gateway firewall, review and run
 `sudo sh blocking/allow_api.sh` on Kali, then save the rules with
 `sudo netfilter-persistent save`. The script permits TCP port 5000 on `eth1`

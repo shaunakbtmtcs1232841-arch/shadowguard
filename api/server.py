@@ -7,6 +7,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 if str(ROOT / "ml") not in sys.path:
     sys.path.insert(0, str(ROOT / "ml"))
 
@@ -127,6 +129,9 @@ def create_server(host=None, port=None, **handler_options):
 
 
 if __name__ == "__main__":
+    started = time.monotonic()
+    llm_judge.classify("hello")
+    print("LLM warm-up completed in {:.2f}s".format(time.monotonic() - started))
     server = create_server()
     print("ShadowGuard API listening on {}:{}".format(*server.server_address))
     try:

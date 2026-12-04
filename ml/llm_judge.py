@@ -35,7 +35,7 @@ def classify_with_raw(text, model=None):
         "model": model or MODEL,
         "stream": False,
         "options": {"temperature": 0},
-        "keep_alive": "30m",
+        "keep_alive": "24h",
         "system": SYSTEM,
         "prompt": prompt,
     }
