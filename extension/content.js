@@ -3,6 +3,11 @@
   "use strict";
   const rules = globalThis.ShadowGuardRules;
   if (!rules) return;
+  const host = location.hostname.toLowerCase();
+  const approvedHost = host === "claude.ai" || host.endsWith(".claude.ai") ||
+    host === "anthropic.com" || host.endsWith(".anthropic.com");
+  const authPath = /^\/(login|signin|signup|auth|oauth|magic-link)/i.test(location.pathname);
+  if (!approvedHost || authPath) return;
   // Set to true while troubleshooting browser event handling.
   const DEBUG_EVENTS = false;
   let pending = false;
@@ -11,10 +16,10 @@
   function editorFrom(target) {
     const element = target && target.nodeType === 1 ? target : target && target.parentElement;
     if (!element) return null;
-    const editor = element.closest("textarea, [contenteditable='true'], [role='textbox']");
+    const editor = element.closest("textarea, [contenteditable='true']");
     if (!editor || editor.disabled || editor.readOnly || editor.getAttribute("aria-disabled") === "true") return null;
     // Avoid treating ordinary form fields as prompts; contenteditable and multiline fields are likely editors.
-    if (editor.tagName === "TEXTAREA" || editor.isContentEditable || editor.getAttribute("role") === "textbox") return editor;
+    if (editor.tagName === "TEXTAREA" || editor.isContentEditable) return editor;
     return null;
   }
 
@@ -105,6 +110,7 @@
 
   function gate(event, button, editor, text, keyEvent) {
     if (replaying) { replaying = false; return; }
+    if (!text || !text.trim()) return;
     if (pending) { event.preventDefault(); event.stopImmediatePropagation(); return; }
     const findings = rules.scanText(text);
     if (findings.length) { block(event, text); return; }
@@ -131,11 +137,17 @@
   }
 
   function editorInComposer(button) {
-    // Walk outward from the button; the nearest ancestor containing an editor
-    // is the shared composer container, even when the icon is the click target.
+    const buttonForm = button.closest("form");
+    if (buttonForm) {
+      const editor = buttonForm.querySelector("textarea, [contenteditable='true']");
+      return editor && editorFrom(editor) ? { container: buttonForm, editor: editor } : null;
+    }
+    // Sites without a form still put the editor and its send button in a
+    // nearby composer wrapper. Stop before broad page containers.
     let container = button;
     while (container && container !== document.documentElement) {
-      const editor = container.querySelector && container.querySelector("textarea, [contenteditable='true'], [role='textbox']");
+      if (container.matches && container.matches("body, main, [role='main']")) return null;
+      const editor = container.querySelector && container.querySelector("textarea, [contenteditable='true']");
       if (editor && editorFrom(editor)) return { container: container, editor: editor };
       container = container.parentElement;
     }
@@ -154,12 +166,12 @@
     }
     const label = [button.getAttribute("aria-label"), button.getAttribute("title")].filter(Boolean).join(" ");
     const composer = editorInComposer(button);
-    const isSend = /send/i.test(label) || button.getAttribute("type") === "submit" || !!composer;
+    const isSend = !!composer && (/send/i.test(label) || button.getAttribute("type") === "submit");
     if (!isSend) {
       debugEvent(event, button, "not a send button");
       return;
     }
-    const editor = composer ? composer.editor : button.closest("form") && button.closest("form").querySelector("textarea, [contenteditable='true'], [role='textbox']");
+    const editor = composer && composer.editor;
     const text = editorFrom(editor) ? editorText(editor) : "";
     debugEvent(event, button, "gateway check");
     gate(event, button, editor, text, false);
@@ -194,7 +206,7 @@
     const editor = editorFrom(event.target);
     if (!editor) return;
     const pasted = event.clipboardData && event.clipboardData.getData("text/plain");
-    if (pasted) {
+    if (pasted && pasted.trim()) {
       if (block(event, pasted)) return;
       gatewayCheck(pasted).then(result => {
         if (result.decision === "BLOCK") showGatewayBlock(result);
