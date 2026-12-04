@@ -8,10 +8,35 @@
     host === "anthropic.com" || host.endsWith(".anthropic.com");
   const authPath = /^\/(login|signin|signup|auth|oauth|magic-link)/i.test(location.pathname);
   if (!approvedHost || authPath) return;
+  const UI_ROOT_ID = "shadowguard-ui";
   // Set to true while troubleshooting browser event handling.
   const DEBUG_EVENTS = false;
   let pending = false;
   let replaying = false;
+  let skipNextSubmit = false;
+
+  function eventIsInsideUi(event) {
+    const target = event.target && event.target.nodeType === 1 ? event.target : event.target && event.target.parentElement;
+    return !!(target && target.closest && target.closest("#" + UI_ROOT_ID));
+  }
+
+  function mountUi(element) {
+    let root = document.getElementById(UI_ROOT_ID);
+    if (!root) {
+      root = document.createElement("div");
+      root.id = UI_ROOT_ID;
+      Object.assign(root.style, { position: "fixed", inset: "0", zIndex: "2147483647", pointerEvents: "none" });
+      root.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+          const warning = root.querySelector("#shadowguard-warning");
+          if (warning) warning.remove();
+        }
+      });
+      (document.body || document.documentElement).appendChild(root);
+    }
+    element.style.pointerEvents = "auto";
+    root.appendChild(element);
+  }
 
   function editorFrom(target) {
     const element = target && target.nodeType === 1 ? target : target && target.parentElement;
@@ -34,7 +59,7 @@
       banner.id = "shadowguard-prompt-warning";
       banner.setAttribute("role", "alert");
       Object.assign(banner.style, { position: "fixed", top: "12px", left: "50%", transform: "translateX(-50%)", zIndex: "2147483647", maxWidth: "min(700px, 90vw)", padding: "14px 18px", border: "2px solid #991b1b", borderRadius: "8px", background: "#fee2e2", color: "#7f1d1d", font: "600 14px/1.45 sans-serif", boxShadow: "0 4px 18px #0004" });
-      (document.body || document.documentElement).appendChild(banner);
+      mountUi(banner);
     }
     banner.textContent = "ShadowGuard stopped this prompt. Remove sensitive data before sending. Found: " + findings.map(f => f.type + " (" + f.masked_value + ")").join(", ");
     clearTimeout(banner._hideTimer);
@@ -66,7 +91,7 @@
       banner = document.createElement("div");
       banner.id = "shadowguard-prompt-warning";
       Object.assign(banner.style, { position: "fixed", top: "12px", left: "50%", transform: "translateX(-50%)", zIndex: "2147483647", maxWidth: "min(700px, 90vw)", padding: "14px 18px", border: "2px solid #991b1b", borderRadius: "8px", background: "#fee2e2", color: "#7f1d1d", font: "600 14px/1.45 sans-serif", boxShadow: "0 4px 18px #0004" });
-      (document.body || document.documentElement).appendChild(banner);
+      mountUi(banner);
     }
     banner.textContent = "ShadowGuard stopped this prompt (" + (result.layer || "gateway") + "): " + (result.reason || "Sensitive content detected");
     browser.storage.local.get({ decisions: { ALLOW: 0, WARN: 0, BLOCK: 0 } }).then(data => {
@@ -77,6 +102,7 @@
 
   function warningChoice(result, onSend) {
     const box = document.createElement("div");
+    box.id = "shadowguard-warning";
     box.setAttribute("role", "dialog");
     Object.assign(box.style, { position: "fixed", top: "12px", left: "50%", transform: "translateX(-50%)", zIndex: "2147483647", maxWidth: "min(700px, 90vw)", padding: "14px 18px", border: "2px solid #b45309", borderRadius: "8px", background: "#fffbeb", color: "#78350f", font: "600 14px/1.45 sans-serif", boxShadow: "0 4px 18px #0004" });
     const label = document.createElement("span");
@@ -84,7 +110,7 @@
     const send = document.createElement("button"); send.textContent = "Send anyway";
     const cancel = document.createElement("button"); cancel.textContent = "Cancel";
     box.append(label, send, document.createTextNode(" "), cancel);
-    (document.body || document.documentElement).appendChild(box);
+    mountUi(box);
     send.addEventListener("click", () => { box.remove(); onSend(); });
     cancel.addEventListener("click", () => box.remove());
     browser.storage.local.get({ decisions: { ALLOW: 0, WARN: 0, BLOCK: 0 } }).then(data => {
@@ -100,9 +126,16 @@
     }).catch(() => {});
   }
 
-  function proceed(button, editor, keyEvent) {
+  function proceed(button, editor, keyEvent, originalText) {
+    if (editor && editorText(editor) !== originalText) {
+      if (editor.value !== undefined) editor.value = originalText;
+      else editor.innerText = originalText;
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    }
     replaying = true;
     setTimeout(() => { replaying = false; }, 1000);
+    skipNextSubmit = true;
+    setTimeout(() => { skipNextSubmit = false; }, 0);
     if (keyEvent && editor && editor.form && editor.form.requestSubmit) editor.form.requestSubmit();
     else if (button) button.click();
     else if (editor && editor.form && editor.form.requestSubmit) editor.form.requestSubmit();
@@ -120,15 +153,15 @@
     const note = document.createElement("div");
     note.textContent = "Checking with ShadowGuard…";
     Object.assign(note.style, { position: "fixed", top: "8px", right: "8px", zIndex: "2147483647", padding: "6px 10px", background: "#e0f2fe", borderRadius: "6px", font: "13px sans-serif" });
-    (document.body || document.documentElement).appendChild(note);
+    mountUi(note);
     gatewayCheck(text).then(result => {
       note.remove(); pending = false;
-      if (result.decision === "ALLOW") { recordAllow(); proceed(button, editor, keyEvent); }
+      if (result.decision === "ALLOW") { recordAllow(); proceed(button, editor, keyEvent, text); }
       else if (result.decision === "BLOCK") showGatewayBlock(result);
-      else warningChoice(result, () => proceed(button, editor, keyEvent));
+      else warningChoice(result, () => proceed(button, editor, keyEvent, text));
     }).catch(() => {
       note.remove(); pending = false;
-      warningChoice({ decision: "WARN" }, () => proceed(button, editor, keyEvent));
+      warningChoice({ decision: "WARN" }, () => proceed(button, editor, keyEvent, text));
     });
   }
 
@@ -155,6 +188,7 @@
   }
 
   function checkSend(event) {
+    if (eventIsInsideUi(event)) return;
     if (replaying) { replaying = false; return; }
     const target = event.target && event.target.nodeType === 1 ? event.target : event.target && event.target.parentElement;
     if (!target) return;
@@ -178,6 +212,12 @@
   }
 
   document.addEventListener("keydown", event => {
+    if (eventIsInsideUi(event)) return;
+    if (event.key === "Escape") {
+      const warning = document.getElementById("shadowguard-warning");
+      if (warning) warning.remove();
+      return;
+    }
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
     const editor = editorFrom(event.target);
     if (editor) gate(event, null, editor, editorText(editor), true);
@@ -190,6 +230,8 @@
     document.addEventListener(eventName, checkSend, true);
   }
   document.addEventListener("submit", event => {
+    if (eventIsInsideUi(event)) return;
+    if (skipNextSubmit) { skipNextSubmit = false; return; }
     const form = event.target;
     if (!form || !form.querySelector) return;
     const editor = form.querySelector("textarea, [contenteditable='true'], [role='textbox']");
@@ -203,6 +245,7 @@
   }, true);
 
   document.addEventListener("paste", event => {
+    if (eventIsInsideUi(event)) return;
     const editor = editorFrom(event.target);
     if (!editor) return;
     const pasted = event.clipboardData && event.clipboardData.getData("text/plain");

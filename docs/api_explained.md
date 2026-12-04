@@ -58,8 +58,10 @@ from `192.168.50.0/24`.
 Load `extension/manifest.json` as a temporary Firefox add-on. The popup shows
 ALLOW, WARN, and BLOCK counts plus whether `/health` can reach the gateway.
 
-## Bug fix: login pages
+## Bug fixes found in live testing
 
-The extension checks only the prompt composer and its send button on approved
-AI sites. It skips authentication paths and empty prompts, so sign-in fields
-and login buttons are not sent to the gateway.
+Live testing found that authentication fields and buttons could trigger a
+prompt warning, and clicks inside the warning itself could be intercepted.
+The guard now skips authentication routes and non-composer controls; its own
+UI has a dedicated root excluded from event checks, with working Cancel,
+Send anyway, and Escape behavior.
