@@ -65,3 +65,25 @@ prompt warning, and clicks inside the warning itself could be intercepted.
 The guard now skips authentication routes and non-composer controls; its own
 UI has a dedicated root excluded from event checks, with working Cancel,
 Send anyway, and Escape behavior.
+
+## Live-testing fixes (5 Dec)
+
+Problems found when the extension was first used on claude.ai, and the fixes:
+
+- **Every prompt showed WARN.** The background script swallowed fetch errors, so the
+  cause was invisible. The request now uses `Content-Type: text/plain` (a "simple"
+  request, so the browser sends no CORS preflight), errors are logged with the prefix
+  `[ShadowGuard]`, and the WARN box shows the reason (for example
+  "Gateway unreachable (no answer within 8 s)"). The gateway's `OPTIONS` answer is now a
+  proper empty 204, and the server prints one line per request.
+- **Firefox host permissions are optional in MV3.** After loading the add-on, open
+  `about:addons` → ShadowGuard → *Permissions and data* and switch on access to
+  `http://192.168.50.1:5000` and claude.ai.
+- **Approved prompts sent with Enter were never sent.** After an ALLOW the guard now
+  finds the composer's send button and clicks it once (a one-shot bypass flag stops a
+  second check).
+- **Early pointer events.** `pointerdown`/`mousedown` on the send button are only held
+  back; the check runs once, on `click`.
+- Login pages and the extension's own WARN box are ignored (fixed earlier).
+- `scripts/start_gateway.sh` checks forwarding, NAT, dnsmasq, firewall and Ollama, then
+  starts the API. `allow_api.sh` no longer adds duplicate firewall rules.

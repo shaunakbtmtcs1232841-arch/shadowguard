@@ -61,7 +61,13 @@ def make_handler(decide_func=None, classify_func=None, model=None):
             self.wfile.write(body)
 
         def do_OPTIONS(self):
-            self._send(204, {})
+            # 204 must not carry a body; answer CORS preflight with headers only.
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def do_GET(self):
             if self.path != "/health":
@@ -114,6 +120,9 @@ def make_handler(decide_func=None, classify_func=None, model=None):
                 details = "layer={}; reason={}; categories={}; sha256={}".format(
                     layer, reason, ",".join(categories) or "none", digest)
                 db.log_event(self.client_address[0], site, "prompt_guard", decision, details)
+            print("{} {} {} -> {} ({}, {} ms)".format(
+                time.strftime("%H:%M:%S"), self.client_address[0], site or "-",
+                decision, layer, elapsed_ms), flush=True)
             self._send(200, {"decision": decision, "layer": layer, "reason": reason, "ms": elapsed_ms})
 
         def log_message(self, _format, *_args):
@@ -131,9 +140,9 @@ def create_server(host=None, port=None, **handler_options):
 if __name__ == "__main__":
     started = time.monotonic()
     llm_judge.classify("hello")
-    print("LLM warm-up completed in {:.2f}s".format(time.monotonic() - started))
+    print("LLM warm-up completed in {:.2f}s".format(time.monotonic() - started), flush=True)
     server = create_server()
-    print("ShadowGuard API listening on {}:{}".format(*server.server_address))
+    print("ShadowGuard API listening on {}:{}".format(*server.server_address), flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -106,7 +106,8 @@
     box.setAttribute("role", "dialog");
     Object.assign(box.style, { position: "fixed", top: "12px", left: "50%", transform: "translateX(-50%)", zIndex: "2147483647", maxWidth: "min(700px, 90vw)", padding: "14px 18px", border: "2px solid #b45309", borderRadius: "8px", background: "#fffbeb", color: "#78350f", font: "600 14px/1.45 sans-serif", boxShadow: "0 4px 18px #0004" });
     const label = document.createElement("span");
-    label.textContent = "This prompt may contain sensitive information. ";
+    label.textContent = "This prompt may contain sensitive information" +
+      (result && result.reason ? " (" + result.reason + ")" : "") + ". ";
     const send = document.createElement("button"); send.textContent = "Send anyway";
     const cancel = document.createElement("button"); cancel.textContent = "Cancel";
     box.append(label, send, document.createTextNode(" "), cancel);
@@ -136,9 +137,32 @@
     setTimeout(() => { replaying = false; }, 1000);
     skipNextSubmit = true;
     setTimeout(() => { skipNextSubmit = false; }, 0);
-    if (keyEvent && editor && editor.form && editor.form.requestSubmit) editor.form.requestSubmit();
-    else if (button) button.click();
+    const sendButton = button || findSendButton(editor);
+    log("sending approved prompt via", sendButton ? "send button" : "Enter key");
+    if (sendButton) sendButton.click();
     else if (editor && editor.form && editor.form.requestSubmit) editor.form.requestSubmit();
+    else if (editor) {
+      editor.focus();
+      editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+    }
+  }
+
+  function findSendButton(editor) {
+    let container = editor && editor.parentElement;
+    while (container && container !== document.documentElement) {
+      if (container.matches && container.matches("body, main, [role='main']")) return null;
+      const buttons = container.querySelectorAll ? container.querySelectorAll("button, [role='button']") : [];
+      for (const candidate of buttons) {
+        const label = [candidate.getAttribute("aria-label"), candidate.getAttribute("title")].filter(Boolean).join(" ");
+        if (/send/i.test(label) || candidate.getAttribute("type") === "submit") return candidate;
+      }
+      container = container.parentElement;
+    }
+    return null;
+  }
+
+  function log(...parts) {
+    console.log("[ShadowGuard]", ...parts);
   }
 
   function gate(event, button, editor, text, keyEvent) {
@@ -146,7 +170,7 @@
     if (!text || !text.trim()) return;
     if (pending) { event.preventDefault(); event.stopImmediatePropagation(); return; }
     const findings = rules.scanText(text);
-    if (findings.length) { block(event, text); return; }
+    if (findings.length) { log("blocked by local rule"); block(event, text); return; }
     event.preventDefault();
     event.stopImmediatePropagation();
     pending = true;
@@ -154,14 +178,17 @@
     note.textContent = "Checking with ShadowGuard…";
     Object.assign(note.style, { position: "fixed", top: "8px", right: "8px", zIndex: "2147483647", padding: "6px 10px", background: "#e0f2fe", borderRadius: "6px", font: "13px sans-serif" });
     mountUi(note);
+    log("checking prompt with gateway (" + text.length + " chars)");
     gatewayCheck(text).then(result => {
       note.remove(); pending = false;
+      log("gateway decision:", result.decision, result.layer || "", result.reason || "");
       if (result.decision === "ALLOW") { recordAllow(); proceed(button, editor, keyEvent, text); }
       else if (result.decision === "BLOCK") showGatewayBlock(result);
       else warningChoice(result, () => proceed(button, editor, keyEvent, text));
-    }).catch(() => {
+    }).catch(error => {
       note.remove(); pending = false;
-      warningChoice({ decision: "WARN" }, () => proceed(button, editor, keyEvent, text));
+      log("could not reach background script:", String(error));
+      warningChoice({ decision: "WARN", reason: "extension error: " + String(error) }, () => proceed(button, editor, keyEvent, text));
     });
   }
 
@@ -207,6 +234,12 @@
     }
     const editor = composer && composer.editor;
     const text = editorFrom(editor) ? editorText(editor) : "";
+    if (event.type !== "click") {
+      // pointerdown/mousedown/touchstart: keep the site from sending early,
+      // but let the browser still produce the click that runs the check.
+      if (text.trim()) event.stopImmediatePropagation();
+      return;
+    }
     debugEvent(event, button, "gateway check");
     gate(event, button, editor, text, false);
   }
