@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShadowGuard – Gateway Dashboard</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1d2433; --muted: #5d6677; --line: #e3e6eb;
+    --block: #b42318; --block-bg: #fdecea; --warn: #a15c07; --warn-bg: #fdf3e1;
+    --allow: #1a7f37; --allow-bg: #e8f5ec; --bar: #3d5a80;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 14px 28px; display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  header h1 { font-size: 19px; margin: 0; font-weight: 600; }
+  header .meta { color: var(--muted); font-size: 13px; }
+  main { padding: 22px 28px 40px; max-width: 1280px; margin: 0 auto; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  .tile .label { color: var(--muted); font-size: 12.5px; }
+  .tile .value { font-size: 28px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tile .sub { color: var(--muted); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; }
+  section h2 { font-size: 15px; margin: 0 0 12px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); padding: 6px 8px; }
+  td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+  .BLOCK, .blocked { color: var(--block); background: var(--block-bg); }
+  .WARN { color: var(--warn); background: var(--warn-bg); }
+  .ALLOW, .allowed { color: var(--allow); background: var(--allow-bg); }
+  .barrow { display: grid; grid-template-columns: 90px 1fr 48px; align-items: center; gap: 10px; margin: 8px 0; }
+  .bartrack { background: #eef0f3; border-radius: 4px; height: 14px; }
+  .barfill { background: var(--bar); height: 14px; border-radius: 4px; min-width: 2px; }
+  .empty { color: var(--muted); font-style: italic; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  .err { background: var(--block-bg); color: var(--block); padding: 8px 12px; border-radius: 6px; margin-bottom: 14px; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ShadowGuard – Gateway Dashboard</h1>
+  <div class="meta">Gateway 192.168.50.1 · model <span id="model">–</span> · updated <span id="updated">–</span></div>
+</header>
+<main>
+  <div class="err" id="error">Cannot reach the gateway API. Is the server running?</div>
+
+  <div class="tiles">
+    <div class="tile"><div class="label">Unapproved AI blocked (network)</div><div class="value" id="t-net-blocked">0</div><div class="sub">DNS sinkhole / SNI detection</div></div>
+    <div class="tile"><div class="label">Approved AI visits</div><div class="value" id="t-net-allowed">0</div><div class="sub" id="t-approved">–</div></div>
+    <div class="tile"><div class="label">Prompts blocked</div><div class="value" id="t-p-block">0</div><div class="sub">all time</div></div>
+    <div class="tile"><div class="label">Prompts warned</div><div class="value" id="t-p-warn">0</div><div class="sub">all time</div></div>
+    <div class="tile"><div class="label">Prompts allowed</div><div class="value" id="t-p-allow">0</div><div class="sub" id="t-since">since server start</div></div>
+    <div class="tile"><div class="label">Avg. LLM check time</div><div class="value" id="t-llm">–</div><div class="sub">ML layer: <span id="t-ml">–</span></div></div>
+  </div>
+
+  <div class="grid">
+    <section>
+      <h2>Which layer stopped prompts</h2>
+      <div id="layers"></div>
+      <div class="note">regex = exposed value in the gateway rules · ml = classifier · llm = local Llama 3.2 judge · gateway = server unreachable (fail-closed). Prompts blocked inside the browser by local rules never reach the gateway.</div>
+    </section>
+    <section>
+      <h2>Most detected AI services</h2>
+      <table><thead><tr><th>Domain</th><th>Status</th><th class="num">Hits</th></tr></thead><tbody id="domains"></tbody></table>
+    </section>
+  </div>
+
+  <div class="grid">
+    <section>
+      <h2>Clients</h2>
+      <table><thead><tr><th>Client IP</th><th class="num">Events</th><th class="num">Blocked</th></tr></thead><tbody id="clients"></tbody></table>
+    </section>
+    <section>
+      <h2>Watch list</h2>
+      <p style="margin:0">Monitoring <strong id="watched">0</strong> AI domains. Approved for use: <span id="approved">–</span>.</p>
+      <p class="note">Prompt text is never stored: the gateway keeps only the decision, the layer, the reason and a SHA-256 hash.</p>
+    </section>
+  </div>
+
+  <section>
+    <h2>Recent events</h2>
+    <table>
+      <thead><tr><th>Time</th><th>Client</th><th>Domain / site</th><th>Module</th><th>Action</th><th>Details</th></tr></thead>
+      <tbody id="recent"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+
+// Build table rows with textContent only, so logged values can never inject HTML.
+function cell(row, text, cls) {
+  const td = document.createElement("td");
+  td.textContent = text;
+  if (cls) td.className = cls;
+  row.appendChild(td);
+  return td;
+}
+function pill(row, action) {
+  const td = document.createElement("td");
+  const span = document.createElement("span");
+  span.className = "pill " + action;
+  span.textContent = action.toUpperCase();
+  td.appendChild(span);
+  row.appendChild(td);
+}
+function fill(tbodyId, items, build, cols) {
+  const body = $(tbodyId);
+  body.replaceChildren();
+  if (!items.length) {
+    const tr = document.createElement("tr");
+    const td = cell(tr, "No events yet", "empty");
+    td.colSpan = cols;
+    body.appendChild(tr);
+    return;
+  }
+  for (const item of items) {
+    const tr = document.createElement("tr");
+    build(tr, item);
+    body.appendChild(tr);
+  }
+}
+
+function render(d) {
+  const s = d.session || { decisions: {}, avg_ms: {} };
+  $("model").textContent = d.model || "–";
+  $("updated").textContent = new Date().toLocaleTimeString();
+  $("t-net-blocked").textContent = d.network.blocked || 0;
+  $("t-net-allowed").textContent = d.network.allowed || 0;
+  $("t-approved").textContent = (d.approved_domains || []).join(", ");
+  $("t-p-block").textContent = d.prompts.BLOCK || 0;
+  $("t-p-warn").textContent = d.prompts.WARN || 0;
+  $("t-p-allow").textContent = s.decisions.ALLOW || 0;
+  $("t-since").textContent = "since " + (s.started || "server start");
+  $("t-llm").textContent = s.avg_ms.llm ? (s.avg_ms.llm / 1000).toFixed(1) + " s" : "–";
+  $("t-ml").textContent = s.avg_ms.ml !== undefined ? s.avg_ms.ml + " ms" : "–";
+  $("watched").textContent = d.watched_domains;
+  $("approved").textContent = (d.approved_domains || []).join(", ") || "none";
+
+  // Horizontal bars: share of logged WARN/BLOCK decisions per layer.
+  const layers = Object.entries(d.prompt_layers || {}).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...layers.map(l => l[1]));
+  const box = $("layers");
+  box.replaceChildren();
+  if (!layers.length) { box.textContent = "No prompt decisions logged yet."; box.className = "empty"; }
+  else box.className = "";
+  for (const [name, n] of layers) {
+    const row = document.createElement("div"); row.className = "barrow";
+    const label = document.createElement("div"); label.textContent = name;
+    const track = document.createElement("div"); track.className = "bartrack";
+    const bar = document.createElement("div"); bar.className = "barfill"; bar.style.width = (100 * n / max) + "%";
+    track.appendChild(bar);
+    const count = document.createElement("div"); count.className = "num"; count.style.textAlign = "right"; count.textContent = n;
+    row.append(label, track, count);
+    box.appendChild(row);
+  }
+
+  fill("domains", d.top_domains, (tr, r) => { cell(tr, r.domain); pill(tr, r.action); cell(tr, r.n, "num"); }, 3);
+  fill("clients", d.top_clients, (tr, r) => { cell(tr, r.client_ip); cell(tr, r.n, "num"); cell(tr, r.blocked || 0, "num"); }, 3);
+  fill("recent", d.recent, (tr, r) => {
+    // Gateway events are stored in UTC (ISO format), detector events in local time.
+    const ts = String(r.timestamp);
+    const local = ts.includes("T") ? new Date(ts) : null;
+    cell(tr, local && !isNaN(local)
+      ? local.toLocaleString("sv-SE").slice(0, 19)
+      : ts.slice(0, 19));
+    cell(tr, r.client_ip); cell(tr, r.domain);
+    cell(tr, r.module === "prompt_guard" ? "prompt guard" : "network");
+    pill(tr, r.action); cell(tr, r.details);
+  }, 6);
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("/api/summary", { cache: "no-store" });
+    if (!response.ok) throw new Error(response.status);
+    render(await response.json());
+    $("error").style.display = "none";
+  } catch (e) {
+    $("error").style.display = "block";
+  }
+}
+refresh();
+setInterval(refresh, 5000);  // auto-refresh every 5 seconds
+</script>
+</body>
+</html>

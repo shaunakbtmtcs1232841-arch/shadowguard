@@ -16,3 +16,9 @@ browser.runtime.sendMessage({ type: "gateway-health" }).then(result => {
   status.textContent = result.online ? "online" : "offline";
   status.style.color = result.online ? "#166534" : "#991b1b";
 }).catch(() => { document.getElementById("gateway").textContent = "offline"; });
+
+// Start a demo or test run from zero.
+document.getElementById("reset").addEventListener("click", () => {
+  const zero = { ALLOW: 0, WARN: 0, BLOCK: 0 };
+  browser.storage.local.set({ decisions: zero, blockedAttempts: 0 }).then(() => showCounts(zero));
+});

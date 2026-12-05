@@ -14,10 +14,12 @@ if str(ROOT / "ml") not in sys.path:
 
 import config
 import db
+from dashboard import stats
 import decide
 import llm_judge
 
 MAX_BODY = 20 * 1024
+DASHBOARD_PAGE = ROOT / "dashboard" / "index.html"
 
 
 def matched_categories(text):
@@ -45,6 +47,11 @@ def make_handler(decide_func=None, classify_func=None, model=None):
     """Create a handler with injectable pipeline functions for stdlib tests."""
     decide_func = decide_func or decide.decide
     classify_func = classify_func or llm_judge.classify
+    # Counters since the server started. ALLOW decisions are not written to the
+    # database (nothing to investigate), so the dashboard reads them from here.
+    session = {"started": time.strftime("%Y-%m-%d %H:%M:%S"),
+               "decisions": {"ALLOW": 0, "WARN": 0, "BLOCK": 0},
+               "ms": {}}
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "ShadowGuardAPI/1.0"
@@ -70,10 +77,34 @@ def make_handler(decide_func=None, classify_func=None, model=None):
             self.end_headers()
 
         def do_GET(self):
-            if self.path != "/health":
+            path = self.path.split("?")[0]
+            if path == "/health":
+                self._send(200, {"status": "ok", "model": model or llm_judge.MODEL})
+            elif path in ("/dashboard", "/api/summary"):
+                # The dashboard shows monitoring data, so only listed admin IPs may see it.
+                if self.client_address[0] not in config.DASHBOARD_CLIENTS:
+                    self._send(403, {"error": "dashboard is only available on the gateway"})
+                elif path == "/api/summary":
+                    data = stats.summary()
+                    data["session"] = {
+                        "started": session["started"],
+                        "decisions": dict(session["decisions"]),
+                        "avg_ms": {layer: round(sum(v) / len(v), 1) for layer, v in session["ms"].items() if v},
+                    }
+                    data["model"] = model or llm_judge.MODEL
+                    self._send(200, data)
+                else:
+                    self._send_html(DASHBOARD_PAGE.read_bytes())
+            else:
                 self._send(404, {"error": "not found"})
-                return
-            self._send(200, {"status": "ok", "model": model or llm_judge.MODEL})
+
+        def _send_html(self, body):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
 
         def do_POST(self):
             if self.path != "/check":
@@ -116,6 +147,8 @@ def make_handler(decide_func=None, classify_func=None, model=None):
                     else:
                         decision, reason = "WARN", "Judge could not determine safety"
             elapsed_ms = round((time.monotonic() - started) * 1000, 2)
+            session["decisions"][decision] = session["decisions"].get(decision, 0) + 1
+            session["ms"].setdefault(layer, []).append(elapsed_ms)
             if decision in ("WARN", "BLOCK"):
                 details = "layer={}; reason={}; categories={}; sha256={}".format(
                     layer, reason, ",".join(categories) or "none", digest)
