@@ -29,13 +29,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default=None,
                         help="Ollama model name (default: MODEL in llm_judge.py)")
+    parser.add_argument("--data", default="dev_test.csv",
+                        help="CSV file in data/ to evaluate (default: dev_test.csv)")
+    parser.add_argument("--prefix", default="llm",
+                        help="report names tests/<prefix>_results.md and <prefix>_errors.md")
     args = parser.parse_args()
     from llm_judge import MODEL
     model_name = args.model or MODEL
 
-    frame = pd.read_csv(ROOT / "data" / "dev_test.csv")
+    frame = pd.read_csv(ROOT / "data" / args.data)
     if not {"text", "label"}.issubset(frame.columns):
-        raise ValueError("data/dev_test.csv must have text,label columns")
+        raise ValueError("data/" + args.data + " must have text,label columns")
     frame = frame.dropna(subset=["text", "label"])
     if not frame["label"].isin([0, 1]).all():
         raise ValueError("Development labels must be 0 (normal) or 1 (sensitive)")
@@ -62,7 +66,7 @@ def main():
                "P2 (decide; LLM only on WARN)": p2_actions}
 
     lines = [f"# Local LLM evaluation: {model_name}", "",
-             f"Development prompts: {len(texts)}. Warm-up result: {warmup_label} ({warmup_seconds:.3f} s; excluded from timing).",
+             f"Prompts ({args.data}): {len(texts)}. Warm-up result: {warmup_label} ({warmup_seconds:.3f} s; excluded from timing).",
              f"Evaluation LLM calls: {len(texts)} (one response reused across LLM-only, P1, and P2).",
              f"UNKNOWN answers: {sum(label == 'UNKNOWN' for label in judgments)}.",
              f"Average evaluation LLM time: {(sum(seconds) / len(seconds) if seconds else 0):.3f} s; maximum: {max(seconds, default=0):.3f} s.", "",
@@ -80,7 +84,7 @@ def main():
                           for actual, action in zip(labels, actions))
                       for outcome in ("ALLOW", "WARN", "BLOCK")]
             lines.append(f"| {name} | {label_name} | {counts[0]} | {counts[1]} | {counts[2]} |")
-    (ROOT / "tests" / "llm_results.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (ROOT / "tests" / (args.prefix + "_results.md")).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     errors = ["# Local LLM misclassifications", ""]
     for name, actions in methods.items():
@@ -94,7 +98,7 @@ def main():
                        f"Prompt: {texts[index]}", "",
                        f"LLM judgment: {judgments[index]}", "",
                        f"Raw LLM answer: {raw_answers[index]}", ""]
-    (ROOT / "tests" / "llm_errors.md").write_text("\n".join(errors) + "\n", encoding="utf-8")
+    (ROOT / "tests" / (args.prefix + "_errors.md")).write_text("\n".join(errors) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
