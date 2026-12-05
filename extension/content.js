@@ -35,6 +35,11 @@
       (document.body || document.documentElement).appendChild(root);
     }
     element.style.pointerEvents = "auto";
+    if (element.id === "shadowguard-prompt-warning") {
+      element.title = "Click to close";
+      element.style.cursor = "pointer";
+      element.addEventListener("click", () => element.remove());
+    }
     root.appendChild(element);
   }
 
@@ -88,6 +93,13 @@
 
   function siteName() { return location.hostname; }
 
+  function clearMessages() {
+    for (const id of ["shadowguard-prompt-warning", "shadowguard-warning"]) {
+      const old = document.getElementById(id);
+      if (old) old.remove();
+    }
+  }
+
   function gatewayCheck(text) {
     return browser.runtime.sendMessage({ type: "check-prompt", text: text, site: siteName() });
   }
@@ -101,6 +113,8 @@
       mountUi(banner);
     }
     banner.textContent = "ShadowGuard stopped this prompt (" + (result.layer || "gateway") + "): " + (result.reason || "Sensitive content detected");
+    clearTimeout(banner._hideTimer);
+    banner._hideTimer = setTimeout(() => banner.remove(), 8000);
     browser.storage.local.get({ decisions: { ALLOW: 0, WARN: 0, BLOCK: 0 } }).then(data => {
       const counts = data.decisions; counts.BLOCK++;
       return browser.storage.local.set({ decisions: counts });
@@ -176,6 +190,7 @@
     if (replaying) { replaying = false; return; }
     if (!text || !text.trim()) return;
     if (pending) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    clearMessages();
     const findings = valueFindings(text);
     if (findings.length) { log("blocked by local rule"); block(event, text); return; }
     event.preventDefault();
