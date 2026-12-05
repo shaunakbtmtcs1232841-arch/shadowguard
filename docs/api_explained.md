@@ -87,3 +87,18 @@ Problems found when the extension was first used on claude.ai, and the fixes:
 - Login pages and the extension's own WARN box are ignored (fixed earlier).
 - `scripts/start_gateway.sh` checks forwarding, NAT, dnsmasq, firewall and Ollama, then
   starts the API. `allow_api.sh` no longer adds duplicate firewall rules.
+- **Firefox MV3 upgrades extension requests to HTTPS.** The default extension CSP in
+  Firefox MV3 contains `upgrade-insecure-requests`, which silently rewrote
+  `http://192.168.50.1:5000` to `https://` (NetworkError). The manifest now sets
+  `"content_security_policy": {"extension_pages": "script-src 'self'"}`.
+- **Firefox Local Network Access (Firefox 151+).** Requests from a public site's context
+  to a private IP can be blocked. In the lab client: `about:config` →
+  `network.lna.skip-domains = 192.168.50.1,claude.ai` and `network.lna.blocking = false`.
+  In an organisation this is set centrally with the enterprise policy
+  `LocalNetworkAccess` (SkipDomains).
+- **Keyword-only prompts were blocked locally.** "help me reset my password" was blocked
+  only because of the word "password". The browser now blocks locally only exposed
+  values; keyword-only prompts go to the gateway (ML, then LLM). Pastes are checked
+  locally for values only; everything else is checked once, at send time.
+- Temporary add-ons are removed when Firefox restarts: reload it from `about:debugging`
+  and switch on the host permissions again.

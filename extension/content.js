@@ -66,8 +66,15 @@
     banner._hideTimer = setTimeout(() => banner.remove(), 10000);
   }
 
+  // Local rules block only exposed VALUES (passwords, keys, IDs...). A bare
+  // keyword such as "password" or "secret" is just a topic mention, so it is
+  // sent to the gateway where the ML model and LLM decide.
+  function valueFindings(text) {
+    return rules.scanText(text).filter(f => !/^sensitive keyword/.test(f.type));
+  }
+
   function block(event, text) {
-    const findings = rules.scanText(text);
+    const findings = valueFindings(text);
     if (!findings.length) return false;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -169,7 +176,7 @@
     if (replaying) { replaying = false; return; }
     if (!text || !text.trim()) return;
     if (pending) { event.preventDefault(); event.stopImmediatePropagation(); return; }
-    const findings = rules.scanText(text);
+    const findings = valueFindings(text);
     if (findings.length) { log("blocked by local rule"); block(event, text); return; }
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -269,7 +276,7 @@
     if (!form || !form.querySelector) return;
     const editor = form.querySelector("textarea, [contenteditable='true'], [role='textbox']");
     if (!editorFrom(editor)) return;
-    const findings = rules.scanText(editorText(editor));
+    const findings = valueFindings(editorText(editor));
     if (!findings.length) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -282,12 +289,8 @@
     const editor = editorFrom(event.target);
     if (!editor) return;
     const pasted = event.clipboardData && event.clipboardData.getData("text/plain");
-    if (pasted && pasted.trim()) {
-      if (block(event, pasted)) return;
-      gatewayCheck(pasted).then(result => {
-        if (result.decision === "BLOCK") showGatewayBlock(result);
-        else if (result.decision === "WARN") warningChoice(result, () => {});
-      }).catch(() => warningChoice({ decision: "WARN" }, () => {}));
-    }
+    // Paste: stop exposed values before they reach the box. Everything else is
+    // checked once by the gateway when the user actually sends the prompt.
+    if (pasted && pasted.trim()) block(event, pasted);
   }, true);
 })();
